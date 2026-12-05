@@ -2,6 +2,7 @@
 from __future__ import annotations
 import io
 import json
+from datetime import datetime, timezone
 import pandas as pd
 import networkx as nx
 from lxml import etree
@@ -36,13 +37,27 @@ def _identifiers_grouped(conn) -> dict[str, list[dict]]:
 def generate_json_export(conn) -> str:
     tables = {
         "documents": "SELECT * FROM documents WHERE deleted_at IS NULL",
-        "passages": "SELECT * FROM passages",
+        "passages": "SELECT * FROM passages WHERE doc_id IN (SELECT doc_id FROM documents WHERE deleted_at IS NULL)",
+        "taxonomy_profiles": "SELECT * FROM taxonomy_profiles WHERE deleted_at IS NULL",
+        "entity_categories": "SELECT * FROM entity_categories",
+        "relationship_types": "SELECT * FROM relationship_types",
         "entities": "SELECT * FROM entities WHERE deleted_at IS NULL",
-        "mentions": "SELECT * FROM mentions WHERE deleted_at IS NULL",
-        "relationships": "SELECT * FROM relationships WHERE deleted_at IS NULL",
-        "evidence_bundles": "SELECT * FROM evidence_bundles WHERE deleted_at IS NULL",
+        "mentions": "SELECT * FROM mentions WHERE deleted_at IS NULL AND entity_id IN (SELECT entity_id FROM entities WHERE deleted_at IS NULL) AND doc_id IN (SELECT doc_id FROM documents WHERE deleted_at IS NULL)",
+        "relationships": "SELECT * FROM relationships WHERE deleted_at IS NULL AND source_entity_id IN (SELECT entity_id FROM entities WHERE deleted_at IS NULL) AND target_entity_id IN (SELECT entity_id FROM entities WHERE deleted_at IS NULL)",
+        "evidence_bundles": "SELECT * FROM evidence_bundles WHERE deleted_at IS NULL AND relationship_id IN (SELECT relationship_id FROM relationships WHERE deleted_at IS NULL AND source_entity_id IN (SELECT entity_id FROM entities WHERE deleted_at IS NULL) AND target_entity_id IN (SELECT entity_id FROM entities WHERE deleted_at IS NULL))",
     }
-    data: dict[str, list] = {}
+    data: dict = {
+        # Mention offsets index passages.plain_text; passage offsets index
+        # documents.source_text. Both count Unicode code points.
+        "export_meta": {
+            "format": "textencode-json",
+            "schema_version": conn.execute("PRAGMA user_version").fetchone()[0],
+            "exported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "offset_unit": "unicode_code_point",
+            "mention_offset_space": "passages.plain_text",
+            "passage_offset_space": "documents.source_text",
+        }
+    }
     for name, query in tables.items():
         data[name] = [dict(row) for row in conn.execute(query).fetchall()]
 
@@ -64,38 +79,49 @@ def generate_json_export(conn) -> str:
 
 
 def generate_gephi_data(conn, doc_id: str | None = None):
+    """GEXF graph plus node and edge CSVs. Only active entities and relationships.
+
+    With *doc_id*, edges are the relationships scoped to that document and nodes
+    are the entities mentioned in it or joined by one of those edges.
+    """
+    active = "e.deleted_at IS NULL"
     if doc_id:
+        edges = conn.execute(
+            "SELECT r.relationship_id AS id, r.source_entity_id AS source, r.target_entity_id AS target, "
+            "rt.name AS type, rt.directed FROM relationships r "
+            "JOIN relationship_types rt ON r.type_id = rt.type_id "
+            "JOIN entities s ON s.entity_id = r.source_entity_id AND s.deleted_at IS NULL "
+            "JOIN entities t ON t.entity_id = r.target_entity_id AND t.deleted_at IS NULL "
+            "WHERE r.deleted_at IS NULL AND r.doc_id = ? ORDER BY r.relationship_id", (doc_id,)).fetchall()
         nodes = conn.execute(
             "SELECT e.entity_id AS id, e.canonical_name AS label, c.name AS category, "
             "COUNT(m.mention_id) AS mention_count FROM entities e "
             "JOIN entity_categories c ON e.category_id = c.category_id "
-            "LEFT JOIN mentions m ON e.entity_id = m.entity_id AND m.doc_id = ? "
-            "WHERE e.entity_id IN (SELECT entity_id FROM mentions WHERE doc_id = ?) "
-            "GROUP BY e.entity_id", (doc_id, doc_id)).fetchall()
-        edges = conn.execute(
-            "SELECT r.source_entity_id AS source, r.target_entity_id AS target, "
-            "rt.name AS type, rt.directed FROM relationships r "
-            "JOIN relationship_types rt ON r.type_id = rt.type_id "
-            "JOIN mentions m ON r.source_entity_id = m.entity_id WHERE m.doc_id = ?",
-            (doc_id,)).fetchall()
+            "LEFT JOIN mentions m ON e.entity_id = m.entity_id AND m.doc_id = ? AND m.deleted_at IS NULL "
+            f"WHERE {active} AND (e.entity_id IN (SELECT entity_id FROM mentions WHERE doc_id = ? AND deleted_at IS NULL) "
+            "OR e.entity_id IN (SELECT source_entity_id FROM relationships WHERE doc_id = ? AND deleted_at IS NULL) "
+            "OR e.entity_id IN (SELECT target_entity_id FROM relationships WHERE doc_id = ? AND deleted_at IS NULL)) "
+            "GROUP BY e.entity_id ORDER BY e.entity_id", (doc_id, doc_id, doc_id, doc_id)).fetchall()
     else:
         nodes = conn.execute(
             "SELECT e.entity_id AS id, e.canonical_name AS label, c.name AS category, "
             "COUNT(m.mention_id) AS mention_count FROM entities e "
             "JOIN entity_categories c ON e.category_id = c.category_id "
             "LEFT JOIN mentions m ON e.entity_id = m.entity_id AND m.deleted_at IS NULL "
-            "WHERE e.deleted_at IS NULL GROUP BY e.entity_id").fetchall()
+            f"WHERE {active} GROUP BY e.entity_id ORDER BY e.entity_id").fetchall()
         edges = conn.execute(
-            "SELECT r.source_entity_id AS source, r.target_entity_id AS target, "
+            "SELECT r.relationship_id AS id, r.source_entity_id AS source, r.target_entity_id AS target, "
             "rt.name AS type, rt.directed FROM relationships r "
             "JOIN relationship_types rt ON r.type_id = rt.type_id "
-            "WHERE r.deleted_at IS NULL").fetchall()
+            "JOIN entities s ON s.entity_id = r.source_entity_id AND s.deleted_at IS NULL "
+            "JOIN entities t ON t.entity_id = r.target_entity_id AND t.deleted_at IS NULL "
+            "WHERE r.deleted_at IS NULL ORDER BY r.relationship_id").fetchall()
     G = nx.MultiDiGraph()
     for row in nodes:
         G.add_node(row["id"], label=row["label"], category=row["category"],
                    mention_count=row["mention_count"])
     for row in edges:
-        G.add_edge(row["source"], row["target"], label=row["type"],
+        G.add_edge(row["source"], row["target"], key=row["id"], label=row["type"],
                    directed=bool(row["directed"]))
     buf = io.BytesIO()
     nx.write_gexf(G, buf)
@@ -150,59 +176,160 @@ def generate_qgis_geojson(conn) -> str:
                       ensure_ascii=False, indent=2)
 
 
+_TEI_NS = "http://www.tei-c.org/ns/1.0"
+_XML_NS = "http://www.w3.org/XML/1998/namespace"
+_PLACE_WORDS = ("place", "river", "hydrolog", "ecolog", "geograph")
+
+
+def _tei(parent, tag, text=None, **attrs):
+    node = etree.SubElement(parent, f"{{{_TEI_NS}}}{tag}")
+    if text is not None:
+        node.text = text
+    for key, value in attrs.items():
+        node.set(key, str(value))
+    return node
+
+
+def _fill_passage(el, text, mentions):
+    """Write *text* into *el*, wrapping each mention in <rs ref="#ENT-..."> by its offsets.
+
+    Mentions are plain_text offsets. Overlapping spans cannot be nested in a
+    single <rs>, so a mention that overlaps an earlier one is skipped and
+    counted; the count is returned so the export can state it openly.
+    """
+    skipped, cursor, last = 0, 0, None
+    for m in sorted(mentions, key=lambda x: (x["char_start"], -x["char_end"])):
+        start, end = m["char_start"], m["char_end"]
+        if start < cursor or end > len(text) or text[start:end] != m["surface_form"]:
+            skipped += 1
+            continue
+        chunk = text[cursor:start]
+        if last is None:
+            el.text = (el.text or "") + chunk
+        else:
+            last.tail = (last.tail or "") + chunk
+        last = etree.SubElement(el, f"{{{_TEI_NS}}}rs")
+        last.set("ref", f"#{m['entity_id']}")
+        last.set(f"{{{_XML_NS}}}id", m["mention_id"])
+        last.text = text[start:end]
+        cursor = end
+    rest = text[cursor:]
+    if last is None:
+        el.text = (el.text or "") + rest
+    else:
+        last.tail = (last.tail or "") + rest
+    return skipped
+
+
 def generate_tei_xml(conn, doc_id: str) -> str:
+    """TEI P5 export of one document.
+
+    * Passage text is the stored plain text; each passage keeps its stable id as
+      ``xml:id`` and its type/sequence as ``type``/``n``.
+    * Active mentions are encoded in place as ``<rs ref="#ENT-...">``.
+    * Entities (mentioned in this document, active only) and the document's own
+      relationships go in ``<standOff>`` (``listPerson``/``listPlace``/``listObject``
+      and ``listRelation``), with external authority identifiers as ``<idno>``.
+    """
     doc = conn.execute("SELECT * FROM documents WHERE doc_id = ?", (doc_id,)).fetchone()
     if not doc:
         return ""
-    passages = conn.execute(
-        "SELECT * FROM passages WHERE doc_id = ? ORDER BY sequence", (doc_id,)
-    ).fetchall()
+    passages = conn.execute("SELECT * FROM passages WHERE doc_id = ? ORDER BY sequence", (doc_id,)).fetchall()
+    mentions = conn.execute(
+        "SELECT * FROM mentions WHERE doc_id = ? AND deleted_at IS NULL AND char_start IS NOT NULL "
+        "AND entity_id IN (SELECT entity_id FROM entities WHERE deleted_at IS NULL)", (doc_id,)).fetchall()
+    by_passage: dict[str, list] = {}
+    for m in mentions:
+        by_passage.setdefault(m["passage_id"], []).append(m)
 
-    ns = "http://www.tei-c.org/ns/1.0"
-    xml_ns = "http://www.w3.org/XML/1998/namespace"
-    tei = etree.Element("TEI", nsmap={None: ns})
-    header = etree.SubElement(tei, "teiHeader")
-    file_desc = etree.SubElement(header, "fileDesc")
-    title_stmt = etree.SubElement(file_desc, "titleStmt")
-    etree.SubElement(title_stmt, "title").text = doc["title"]
-    pub_stmt = etree.SubElement(file_desc, "publicationStmt")
-    etree.SubElement(pub_stmt, "p").text = "Unpublished"
-    src_desc = etree.SubElement(file_desc, "sourceDesc")
-    etree.SubElement(src_desc, "p").text = doc["original_filename"]
+    tei = etree.Element(f"{{{_TEI_NS}}}TEI", nsmap={None: _TEI_NS})
+    header = _tei(tei, "teiHeader")
+    file_desc = _tei(header, "fileDesc")
+    title_stmt = _tei(file_desc, "titleStmt")
+    _tei(title_stmt, "title", doc["title"])
+    if doc["author"]:
+        _tei(title_stmt, "author", doc["author"])
+    _tei(_tei(file_desc, "publicationStmt"), "p", "Unpublished research encoding produced with TextEncode.")
+    src_desc = _tei(file_desc, "sourceDesc")
+    bibl = _tei(src_desc, "bibl")
+    _tei(bibl, "title", doc["title"])
+    if doc["publication_info"]:
+        _tei(bibl, "note", doc["publication_info"], type="publication")
+    _tei(bibl, "idno", doc["file_hash"], type="sha256")
+    _tei(bibl, "note", doc["original_filename"], type="original-filename")
+    encoding = _tei(header, "encodingDesc")
+    _tei(encoding, "p", "Passage text is the readable plain text of the Markdown source. "
+         "Annotations (<rs>) mark researcher-verified mentions of entities.")
+    if doc["language"]:
+        _tei(_tei(header, "profileDesc"), "langUsage").append(
+            etree.Element(f"{{{_TEI_NS}}}language", ident=doc["language"]))
 
-    # --- Phase 4: authority references (idno) in profileDesc ---
-    grouped = _identifiers_grouped(conn)
-    if grouped:
-        profile = etree.SubElement(header, "profileDesc")
-        placeholders = ",".join("?" * len(grouped))
+    # ---- standOff: entities mentioned here, relationships scoped here
+    entity_ids = sorted({m["entity_id"] for m in mentions})
+    rels = conn.execute(
+        "SELECT r.*, rt.name AS type_name, rt.directed FROM relationships r "
+        "JOIN relationship_types rt ON rt.type_id = r.type_id "
+        "JOIN entities s ON s.entity_id = r.source_entity_id AND s.deleted_at IS NULL "
+        "JOIN entities t ON t.entity_id = r.target_entity_id AND t.deleted_at IS NULL "
+        "WHERE r.deleted_at IS NULL AND r.doc_id = ? ORDER BY r.relationship_id", (doc_id,)).fetchall()
+    for r in rels:
+        for eid in (r["source_entity_id"], r["target_entity_id"]):
+            if eid not in entity_ids:
+                entity_ids.append(eid)
+    entity_ids.sort()
+    if entity_ids:
+        grouped = _identifiers_grouped(conn)
+        ph = ",".join("?" * len(entity_ids))
         ent_rows = conn.execute(
-            f"""SELECT e.entity_id, e.canonical_name, c.name AS category_name
-                FROM entities e JOIN entity_categories c ON c.category_id = e.category_id
-                WHERE e.entity_id IN ({placeholders})""",
-            list(grouped.keys())).fetchall()
-        persons = etree.SubElement(profile, "listPerson")
-        places = etree.SubElement(profile, "listPlace")
+            f"SELECT e.entity_id, e.canonical_name, e.alt_names, c.name AS category_name FROM entities e "
+            f"JOIN entity_categories c ON c.category_id = e.category_id WHERE e.entity_id IN ({ph}) "
+            "ORDER BY e.entity_id", entity_ids).fetchall()
+        stand_off = _tei(tei, "standOff")
+        lists: dict[str, etree._Element] = {}
+
+        def container(kind):
+            if kind not in lists:
+                lists[kind] = _tei(stand_off, kind)
+            return lists[kind]
+
         for er in ent_rows:
-            ids = grouped.get(er["entity_id"], [])
-            cat = (er["category_name"] or "").lower()
-            is_place = any(k in cat for k in ("place", "river", "hydrolog", "ecolog", "geograph"))
-            parent, tag, name_tag = (places, "place", "placeName") if is_place else (persons, "person", "persName")
-            node = etree.SubElement(parent, tag)
-            node.set(f"{{{xml_ns}}}id", er["entity_id"])
-            nm = etree.SubElement(node, name_tag)
-            nm.text = er["canonical_name"]
-            for ident in ids:
-                idno = etree.SubElement(node, "idno")
-                idno.set("type", ident["namespace"])
-                idno.set("source", ident["provider_name"])
-                idno.text = ident["external_uri"] or ident["external_identifier"]
+            cat = (er["category_name"] or "")
+            low = cat.lower()
+            if low == "person":
+                node = _tei(container("listPerson"), "person"); name_tag = "persName"
+            elif any(k in low for k in _PLACE_WORDS):
+                node = _tei(container("listPlace"), "place"); name_tag = "placeName"
+            else:
+                node = _tei(container("listObject"), "object", type=cat); name_tag = "objectName"
+            node.set(f"{{{_XML_NS}}}id", er["entity_id"])
+            _tei(node, name_tag, er["canonical_name"])
+            for alt in [a.strip() for a in (er["alt_names"] or "").replace("；", ";").split(";") if a.strip()]:
+                _tei(node, name_tag, alt, type="alternative")
+            for ident in grouped.get(er["entity_id"], []):
+                idno = _tei(node, "idno", ident["external_uri"] or ident["external_identifier"],
+                            type=ident["namespace"], source=ident["provider_name"])
+        if rels:
+            rel_list = _tei(stand_off, "listRelation")
+            for r in rels:
+                rel = _tei(rel_list, "relation", name=r["type_name"],
+                           active=f"#{r['source_entity_id']}",
+                           passive=f"#{r['target_entity_id']}") if r["directed"] else \
+                      _tei(rel_list, "relation", name=r["type_name"],
+                           mutual=f"#{r['source_entity_id']} #{r['target_entity_id']}")
+                rel.set(f"{{{_XML_NS}}}id", r["relationship_id"])
+                if r["description"]:
+                    _tei(rel, "desc", r["description"])
 
-    text_el = etree.SubElement(tei, "text")
-    body = etree.SubElement(text_el, "body")
+    text_el = _tei(tei, "text")
+    body = _tei(text_el, "body")
+    skipped = 0
     for p in passages:
-        p_el = etree.SubElement(body, "p")
-        p_el.set(f"{{{xml_ns}}}id", p["passage_id"])
-        p_el.text = p["plain_text"]
+        tag = "head" if p["passage_type"] == "heading" else "p"
+        el = _tei(body, tag, type=p["passage_type"], n=p["sequence"])
+        el.set(f"{{{_XML_NS}}}id", p["passage_id"])
+        skipped += _fill_passage(el, p["plain_text"], by_passage.get(p["passage_id"], []))
+    if skipped:
+        _tei(encoding, "p", f"{skipped} overlapping or inconsistent mention(s) could not be encoded inline "
+             "and remain only in the TextEncode database.")
 
-    return etree.tostring(tei, pretty_print=True, xml_declaration=True,
-                          encoding="UTF-8").decode("utf-8")
+    return etree.tostring(tei, pretty_print=True, xml_declaration=True, encoding="UTF-8").decode("utf-8")

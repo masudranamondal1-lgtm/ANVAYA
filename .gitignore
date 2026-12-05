@@ -23,3 +23,7 @@ Thumbs.db
 # Test / tooling caches
 .pytest_cache/
 .coverage
+
+# Pre-migration and manual database backups (research data)
+*.backup-*
+*_backup_*

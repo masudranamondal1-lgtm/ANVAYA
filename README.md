@@ -332,11 +332,10 @@ TextEncode/
 │   └── theme.py
 ├── samples/
 │   └── sample.md
-├── tests/
-│   ├── test_db.py
-│   ├── test_parser.py
-│   └── test_processor.py
-├── requirements.txt
+├── tests/                      # run with `pytest`; fixtures/ holds real legacy databases (v0.1–v0.3.1)
+├── legacy/                     # earlier root-level copies of modules, kept for reference (not imported)
+├── requirements.txt            # runtime dependencies
+├── requirements-dev.txt        # + pytest
 ├── pytest.ini
 ├── LICENSE
 ├── ROADMAP.md
@@ -487,13 +486,13 @@ TextEncode is an evolving research tool. The following limitations matter when e
 2. **Documentation drift:** Some existing audit and roadmap documents describe earlier states. Project/corpus tables and evidence-bundle storage already exist in the current database schema.
 3. **Rule-based Bengali recognition:** Candidate recognition is heuristic, not a complete Bengali morphological analyser or validated NER model.
 4. **No remote LLM integration:** The current candidate-recognition path does not require an external AI API.
-5. **TEI completeness:** The exporter creates a basic TEI-oriented structure, not a fully encoded and schema-validated TEI edition.
+5. **TEI completeness:** The exporter writes passages, inline `<rs>` mentions, a `standOff` list of entities/relationships and authority `<idno>`s. It is structurally tested, but it has **not** been validated against the official TEI P5 schema, and it is not a full critical edition (no `<div>` hierarchy, no apparatus).
 6. **Evidence provenance:** Evidence bundles are simple source-text/context records. Bibliographic references, source editions, page-level citations, evidence assessment and provenance need a richer model.
 7. **Custom attributes:** Attribute definitions can be registered, but a complete interface for storing and validating arbitrary attribute values is not yet implemented.
 8. **Spatial geometry:** GeoJSON currently supports points, not lines, polygons or river-network geometries.
-9. **Database migrations:** Schema changes need a formal migration and rollback strategy.
+9. **Database migrations:** Upgrades are automatic, atomic and preceded by a verified backup (`<name>.backup-<time>-v<old-version>.db` beside the database); older databases (v0.1–v0.3.1) are covered by fixture tests. There is no automated *down*-migration: restore the backup file to roll back. Databases upgraded from very old versions keep their original table constraints (e.g. no `UNIQUE(profile_id, name)` on categories); only newly created databases get the full constraints.
 10. **Application consolidation:** Some page functions and older UI modules coexist with newer implementations in `app.py`. Refactor into smaller page and service modules.
-11. **Test-suite alignment:** Checked-in tests include expectations that do not match the current database/parser API in all cases. Reconcile and run the suite before claiming a passing test status.
+11. **Test coverage of the UI:** The database, parser, exporters and Bengali engine are tested; Streamlit pages are only smoke-tested (each page renders without an exception on seeded data), not interaction-tested.
 12. **Local single-user model:** Authentication, multi-user collaboration, permissions and cloud synchronisation are not implemented.
 
 These limitations do not prevent exploratory or pilot research use, but they should be considered when planning a production archive or publication-grade scholarly edition.
@@ -514,7 +513,7 @@ pytest tests/test_db.py
 pytest tests/test_processor.py
 ```
 
-The checked-in tests cover database persistence, Markdown passage parsing, offsets, Bengali tokenisation and basic text statistics. **Test status is unverified in this audit:** the application and suite were inspected, but not executed in a clean environment. Some tests appear out of sync with current implementation, including a database deletion helper and parser line-ending expectations. Reconcile the tests and run them before reporting a passing status.
+The suite covers database persistence, legacy-database upgrades (with a backup and rollback check), Markdown parsing and offsets, Bengali tokenisation and full-text search, deletion cascades and audit logging, evidence metadata, the Bengali candidate engine and all export formats. Install test tooling with `pip install -r requirements-dev.txt`.
 
 When adding features, test database persistence and foreign-key behaviour, Bengali Unicode and combining marks, passage and mention offset integrity, duplicate imports, soft deletion/restoration/permanent deletion, relationship scope and evidence association, export structure/encoding, and project/corpus/document filtering.
 

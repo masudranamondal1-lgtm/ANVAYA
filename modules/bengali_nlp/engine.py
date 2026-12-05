@@ -1,4 +1,4 @@
-﻿"""Bengali NLP Engine Orchestrator."""
+"""Bengali NLP Engine Orchestrator."""
 
 import re
 from datetime import datetime, timezone

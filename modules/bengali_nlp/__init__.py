@@ -1,1 +1,1 @@
-﻿from .engine import extract_candidates
+from .engine import extract_candidates

@@ -1,10 +1,10 @@
-﻿streamlit>=1.36,<2
+streamlit>=1.36,<2
 pandas>=2.2
 markdown-it-py>=3.0
 lxml>=5.2
 networkx>=3.3
-pytest>=8.2
 python-docx>=1.1.0
 pypdf>=4.0.0
 regex>=2024.5.15
 streamlit-agraph>=0.0.45
+requests>=2.31

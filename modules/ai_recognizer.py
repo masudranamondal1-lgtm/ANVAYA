@@ -1,4 +1,4 @@
-﻿"""Bridge between TextEncode app and Bengali NLP Engine."""
+"""Bridge between TextEncode app and Bengali NLP Engine."""
 
 from modules.bengali_nlp import extract_candidates
 

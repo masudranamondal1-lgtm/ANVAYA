@@ -1,11 +1,14 @@
 """SQLite persistence for TextEncode v0.6."""
 from __future__ import annotations
 import hashlib
+import logging
 import sqlite3
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 DB_PATH = Path(__file__).resolve().parent.parent / "textencode.db"
 SCHEMA_VERSION = 6
@@ -14,6 +17,9 @@ class DuplicateDocumentError(Exception):
     def __init__(self, existing_doc_id: str):
         self.existing_doc_id = existing_doc_id
         super().__init__(f"This exact file has already been imported as {existing_doc_id}.")
+
+class DuplicateMentionError(ValueError):
+    """The same entity is already linked to exactly this span of this passage."""
 
 class OffsetValidationError(Exception):
     def __init__(self, message: str):
@@ -100,9 +106,18 @@ def get_connection(db_path: str | Path | None = None):
     finally:
         conn.close()
 
-def init_db(db_path: str | Path | None = None) -> None:
-    with get_connection(db_path) as conn:
-        conn.executescript("""
+# --------------------------------------------------------------------------
+# Schema and migration
+# --------------------------------------------------------------------------
+# _BASE_SCHEMA describes a FRESH database. "CREATE TABLE IF NOT EXISTS" does
+# nothing to a table that already exists, so a database created by an older
+# release keeps its old columns. _ADDED_COLUMNS lists every column that was
+# added to an existing table after that table's first release; it is applied
+# with ALTER TABLE and is the single source of truth for both the upgrade and
+# for deciding whether a pre-migration backup is needed. Never remove an entry:
+# old databases may still need it. Definitions must be ADD COLUMN-compatible
+# (nullable, or with a constant default).
+_BASE_SCHEMA = """
             CREATE TABLE IF NOT EXISTS projects (project_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, description TEXT, created_at TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS corpora (corpus_id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE, name TEXT NOT NULL, description TEXT, created_at TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS documents (doc_id TEXT PRIMARY KEY, corpus_id INTEGER REFERENCES corpora(corpus_id) ON DELETE SET NULL, title TEXT NOT NULL, original_filename TEXT NOT NULL, file_hash TEXT NOT NULL UNIQUE, language TEXT, author TEXT, publication_info TEXT, source_text TEXT NOT NULL, import_date TEXT NOT NULL, deleted_at TEXT DEFAULT NULL);
@@ -111,7 +126,7 @@ def init_db(db_path: str | Path | None = None) -> None:
             CREATE TABLE IF NOT EXISTS entity_categories (category_id INTEGER PRIMARY KEY AUTOINCREMENT, profile_id INTEGER NOT NULL REFERENCES taxonomy_profiles(profile_id) ON DELETE CASCADE, parent_id INTEGER REFERENCES entity_categories(category_id) ON DELETE SET NULL, name TEXT NOT NULL, description TEXT, color TEXT DEFAULT '#808080', icon TEXT DEFAULT '📦', is_default INTEGER NOT NULL DEFAULT 0, UNIQUE(profile_id, name));
             CREATE TABLE IF NOT EXISTS relationship_types (type_id INTEGER PRIMARY KEY AUTOINCREMENT, profile_id INTEGER NOT NULL REFERENCES taxonomy_profiles(profile_id) ON DELETE CASCADE, group_name TEXT DEFAULT 'General', name TEXT NOT NULL, description TEXT, directed INTEGER NOT NULL DEFAULT 1, is_default INTEGER NOT NULL DEFAULT 0, UNIQUE(profile_id, name));
             CREATE TABLE IF NOT EXISTS attribute_definitions (attribute_id INTEGER PRIMARY KEY AUTOINCREMENT, profile_id INTEGER NOT NULL REFERENCES taxonomy_profiles(profile_id) ON DELETE CASCADE, target_table TEXT NOT NULL, category_id INTEGER, name TEXT NOT NULL, data_type TEXT NOT NULL, description TEXT);
-            CREATE TABLE IF NOT EXISTS entities (entity_id TEXT PRIMARY KEY, profile_id INTEGER NOT NULL REFERENCES taxonomy_profiles(profile_id), canonical_name TEXT NOT NULL, category_id INTEGER NOT NULL REFERENCES entity_categories(category_id), alt_names TEXT, transliteration TEXT, description TEXT, notes TEXT, doc_id TEXT, latitude REAL, longitude REAL, geometry_type TEXT DEFAULT 'Point', location_status TEXT DEFAULT 'Uncertain', deleted_at TEXT DEFAULT NULL, created_at TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS entities (entity_id TEXT PRIMARY KEY, profile_id INTEGER NOT NULL REFERENCES taxonomy_profiles(profile_id), canonical_name TEXT NOT NULL, category_id INTEGER NOT NULL REFERENCES entity_categories(category_id), alt_names TEXT, transliteration TEXT, description TEXT, notes TEXT, doc_id TEXT, latitude REAL, longitude REAL, geometry_type TEXT DEFAULT 'Point', location_status TEXT DEFAULT 'Uncertain', deleted_at TEXT DEFAULT NULL, created_at TEXT NOT NULL, geometry_json TEXT, coordinate_source TEXT);
             CREATE TABLE IF NOT EXISTS relationships (relationship_id TEXT PRIMARY KEY, source_entity_id TEXT NOT NULL REFERENCES entities(entity_id) ON DELETE CASCADE, target_entity_id TEXT NOT NULL REFERENCES entities(entity_id) ON DELETE CASCADE, type_id INTEGER NOT NULL REFERENCES relationship_types(type_id), description TEXT, evidence_passage_id TEXT, doc_id TEXT, note TEXT, confidence TEXT, deleted_at TEXT DEFAULT NULL, created_at TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS mentions (mention_id TEXT PRIMARY KEY, entity_id TEXT NOT NULL REFERENCES entities(entity_id) ON DELETE CASCADE, doc_id TEXT NOT NULL REFERENCES documents(doc_id) ON DELETE CASCADE, passage_id TEXT NOT NULL REFERENCES passages(passage_id) ON DELETE CASCADE, surface_form TEXT NOT NULL, char_start INTEGER, char_end INTEGER, status TEXT NOT NULL DEFAULT 'verified', note TEXT, created_at TEXT NOT NULL, deleted_at TEXT DEFAULT NULL);
             CREATE TABLE IF NOT EXISTS evidence_bundles (evidence_id INTEGER PRIMARY KEY AUTOINCREMENT, relationship_id TEXT NOT NULL REFERENCES relationships(relationship_id) ON DELETE CASCADE, evidence_domain TEXT NOT NULL, source_text TEXT NOT NULL, context TEXT, created_at TEXT NOT NULL);
@@ -120,53 +135,216 @@ def init_db(db_path: str | Path | None = None) -> None:
             CREATE TABLE IF NOT EXISTS external_authorities (authority_id INTEGER PRIMARY KEY AUTOINCREMENT, provider_name TEXT NOT NULL UNIQUE, namespace TEXT NOT NULL, base_uri TEXT, enabled INTEGER DEFAULT 1, attribution TEXT, created_at TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS entity_identifiers (identifier_id INTEGER PRIMARY KEY AUTOINCREMENT, entity_id TEXT NOT NULL REFERENCES entities(entity_id) ON DELETE CASCADE, authority_id INTEGER NOT NULL REFERENCES external_authorities(authority_id), external_identifier TEXT NOT NULL, external_uri TEXT, external_label TEXT, match_status TEXT DEFAULT 'accepted', researcher_note TEXT, accepted_at TEXT, UNIQUE(entity_id, authority_id, external_identifier));
             CREATE TABLE IF NOT EXISTS reconciliation_candidates (candidate_id INTEGER PRIMARY KEY AUTOINCREMENT, entity_id TEXT NOT NULL REFERENCES entities(entity_id) ON DELETE CASCADE, authority_id INTEGER NOT NULL REFERENCES external_authorities(authority_id), external_identifier TEXT NOT NULL, external_uri TEXT, external_label TEXT, external_description TEXT, alternative_names TEXT, search_query TEXT, review_status TEXT DEFAULT 'suggested', created_at TEXT NOT NULL);
-        """)
+"""
 
-        def add_col(table, col, definition):
-            cols = [r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
-            if col not in cols:
-                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {definition}")
+_ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
+    "projects": [("deleted_at", "TEXT DEFAULT NULL"), ("updated_at", "TEXT")],
+    "corpora": [("deleted_at", "TEXT DEFAULT NULL")],
+    "documents": [
+        ("corpus_id", "INTEGER REFERENCES corpora(corpus_id) ON DELETE SET NULL"),
+        ("deleted_at", "TEXT DEFAULT NULL"),
+    ],
+    "mentions": [("deleted_at", "TEXT DEFAULT NULL")],
+    "taxonomy_profiles": [("deleted_at", "TEXT DEFAULT NULL")],
+    "entity_categories": [
+        ("profile_id", "INTEGER DEFAULT 1"), ("parent_id", "INTEGER"), ("description", "TEXT"),
+        ("color", "TEXT DEFAULT '#808080'"), ("icon", "TEXT DEFAULT '📦'"),
+        ("is_default", "INTEGER NOT NULL DEFAULT 0"),
+    ],
+    "relationship_types": [
+        ("profile_id", "INTEGER DEFAULT 1"), ("group_name", "TEXT DEFAULT 'General'"),
+        ("description", "TEXT"), ("directed", "INTEGER NOT NULL DEFAULT 1"),
+        ("is_default", "INTEGER NOT NULL DEFAULT 0"),
+    ],
+    "entities": [
+        ("profile_id", "INTEGER DEFAULT 1"), ("alt_names", "TEXT"), ("transliteration", "TEXT"),
+        ("description", "TEXT"), ("notes", "TEXT"), ("doc_id", "TEXT"),
+        ("latitude", "REAL"), ("longitude", "REAL"),
+        ("geometry_type", "TEXT DEFAULT 'Point'"), ("location_status", "TEXT DEFAULT 'Uncertain'"),
+        ("deleted_at", "TEXT DEFAULT NULL"), ("geometry_json", "TEXT"), ("coordinate_source", "TEXT"),
+    ],
+    "relationships": [
+        ("description", "TEXT"), ("evidence_passage_id", "TEXT"), ("doc_id", "TEXT"),
+        ("note", "TEXT"), ("confidence", "TEXT"), ("deleted_at", "TEXT DEFAULT NULL"),
+        ("research_assessment", "TEXT DEFAULT 'unassessed'"),
+    ],
+    "evidence_bundles": [
+        ("source_type", "TEXT"), ("source_identifier", "TEXT"), ("author", "TEXT"),
+        ("source_title", "TEXT"), ("publisher", "TEXT"), ("publication_year", "TEXT"),
+        ("page_reference", "TEXT"), ("url", "TEXT"), ("access_date", "TEXT"),
+        ("verification_status", "TEXT DEFAULT 'unverified'"), ("researcher_note", "TEXT"),
+        ("deleted_at", "TEXT DEFAULT NULL"),
+    ],
+}
 
-        add_col("documents", "corpus_id", "INTEGER REFERENCES corpora(corpus_id) ON DELETE SET NULL")
-        add_col("documents", "deleted_at", "TEXT DEFAULT NULL")
-        add_col("mentions", "deleted_at", "TEXT DEFAULT NULL")
-        # Phase 3 — structured evidence + soft delete
-        for col, defn in {
-            "source_type": "TEXT", "source_identifier": "TEXT", "author": "TEXT",
-            "source_title": "TEXT", "publisher": "TEXT", "publication_year": "TEXT",
-            "page_reference": "TEXT", "url": "TEXT", "access_date": "TEXT",
-            "verification_status": "TEXT DEFAULT 'unverified'", "researcher_note": "TEXT",
-            "deleted_at": "TEXT DEFAULT NULL",
-        }.items():
-            add_col("evidence_bundles", col, defn)
-        # Phase 4 — relationship assessment, geometry, project/corpus/profile soft delete
-        add_col("relationships", "research_assessment", "TEXT DEFAULT 'unassessed'")
-        add_col("entities", "geometry_json", "TEXT")
-        add_col("projects", "deleted_at", "TEXT DEFAULT NULL")
-        add_col("projects", "updated_at", "TEXT")
-        add_col("corpora", "deleted_at", "TEXT DEFAULT NULL")
-        add_col("taxonomy_profiles", "deleted_at", "TEXT DEFAULT NULL")
+# FTS5's default unicode61 tokenizer treats Bengali vowel signs (Mc/Mn marks),
+# the virama and ZWJ/ZWNJ as separators, which splits ইছামতী into fragments
+# and makes a search for "ইছা" match it. These characters are declared token
+# characters so a Bengali word stays one token.
+_FTS_TOKENCHARS = "".join(chr(c) for c in (
+    0x0981, 0x0982, 0x0983, 0x09BC, 0x09BE, 0x09BF, 0x09C0, 0x09C1, 0x09C2, 0x09C3, 0x09C4,
+    0x09C7, 0x09C8, 0x09CB, 0x09CC, 0x09CD, 0x09D7, 0x09E2, 0x09E3, 0x200C, 0x200D,
+))
+_FTS_DDL = (
+    "CREATE VIRTUAL TABLE IF NOT EXISTS passage_search USING fts5("
+    "passage_id UNINDEXED, doc_id UNINDEXED, plain_text, "
+    f"tokenize=\"unicode61 tokenchars '{_FTS_TOKENCHARS}'\")"
+)
 
-        if conn.execute("SELECT COUNT(*) FROM projects").fetchone()[0] == 0:
-            conn.execute("INSERT INTO projects (name, description, created_at) VALUES (?, ?, ?)",
-                         ("Default Project", "Automatically created.", utc_now()))
-            pid = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
-            conn.execute("INSERT INTO corpora (project_id, name, description, created_at) VALUES (?, ?, ?, ?)",
-                         (pid, "Default Corpus", "Automatically created.", utc_now()))
-            cid = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
-            conn.execute("UPDATE documents SET corpus_id = ? WHERE corpus_id IS NULL", (cid,))
 
-        if conn.execute("SELECT COUNT(*) FROM taxonomy_profiles").fetchone()[0] == 0:
-            conn.execute("INSERT INTO taxonomy_profiles (name, description, created_at) VALUES (?, ?, ?)",
-                         ("General DH Profile", "Default categories", utc_now()))
-            pid = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+def _execute_script(conn: sqlite3.Connection, script: str) -> None:
+    """Run a multi-statement script INSIDE the caller's transaction.
+
+    ``Connection.executescript`` commits first and then autocommits each
+    statement, which would make a migration non-atomic.
+    """
+    buffer = ""
+    for line in script.splitlines(keepends=True):
+        buffer += line
+        if sqlite3.complete_statement(buffer):
+            statement = buffer.strip()
+            if statement:
+                conn.execute(statement)
+            buffer = ""
+    if buffer.strip():
+        raise ValueError("Incomplete SQL statement in schema script.")
+
+
+def _existing_columns(conn: sqlite3.Connection, table: str) -> set[str] | None:
+    rows = conn.execute(f"PRAGMA table_info({table})").fetchall()
+    return {r[1] for r in rows} if rows else None
+
+
+def _needs_migration(path: Path) -> tuple[bool, int]:
+    """Inspect an existing database READ-ONLY. Returns (needs_migration, user_version).
+
+    A file with no tables never needs a backup. A database stamped as current
+    but missing columns still counts (it was left half-upgraded by older code).
+    """
+    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        has_tables = conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table'").fetchone()[0] > 0
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if not has_tables:
+            return False, version
+        if version < SCHEMA_VERSION:
+            return True, version
+        for table, columns in _ADDED_COLUMNS.items():
+            existing = _existing_columns(conn, table)
+            if existing is not None and any(name not in existing for name, _ in columns):
+                return True, version
+        return False, version
+    finally:
+        conn.close()
+
+
+def _backup_database(path: Path, version: int) -> Path:
+    """Write a verified copy of *path* next to it (online backup API) and return it.
+
+    The suffix is preserved so ``*.db`` in .gitignore also covers backups.
+    Raises, and so aborts the migration, if the copy fails an integrity check.
+    """
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    target = path.with_name(f"{path.stem}.backup-{stamp}-v{version}{path.suffix}")
+    source = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        dest = sqlite3.connect(target)
+        try:
+            source.backup(dest)
+            result = dest.execute("PRAGMA integrity_check").fetchone()[0]
+        finally:
+            dest.close()
+    finally:
+        source.close()
+    if result != "ok":
+        target.unlink(missing_ok=True)
+        raise RuntimeError(f"Backup integrity check failed for {target}: {result}")
+    return target
+
+
+def _apply_added_columns(conn: sqlite3.Connection) -> None:
+    for table, columns in _ADDED_COLUMNS.items():
+        existing = _existing_columns(conn, table) or set()
+        for name, definition in columns:
+            if name not in existing:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+
+
+def _seed_defaults(conn: sqlite3.Connection) -> None:
+    """Create the default project/corpus/taxonomy only where nothing exists yet.
+
+    Existing researcher data is adopted, never duplicated or overwritten.
+    """
+    now = utc_now()
+    if conn.execute("SELECT COUNT(*) FROM projects").fetchone()[0] == 0:
+        conn.execute("INSERT INTO projects (name, description, created_at) VALUES (?, ?, ?)",
+                     ("Default Project", "Automatically created.", now))
+    if conn.execute("SELECT COUNT(*) FROM corpora").fetchone()[0] == 0:
+        first = conn.execute("SELECT project_id FROM projects ORDER BY project_id LIMIT 1").fetchone()[0]
+        conn.execute("INSERT INTO corpora (project_id, name, description, created_at) VALUES (?, ?, ?, ?)",
+                     (first, "Default Corpus", "Automatically created.", now))
+    # Documents imported before the project/corpus hierarchy have no corpus.
+    # Runs every time, not only when the projects table was empty.
+    default_corpus = conn.execute("SELECT corpus_id FROM corpora ORDER BY corpus_id LIMIT 1").fetchone()[0]
+    conn.execute("UPDATE documents SET corpus_id = ? WHERE corpus_id IS NULL", (default_corpus,))
+
+    if conn.execute("SELECT COUNT(*) FROM taxonomy_profiles").fetchone()[0] == 0:
+        conn.execute("INSERT INTO taxonomy_profiles (name, description, created_at) VALUES (?, ?, ?)",
+                     ("General DH Profile", "Default categories", now))
+        pid = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+        # Legacy (pre-profile) databases already hold categories and relationship
+        # types: adopt them into the new profile instead of adding a second copy.
+        if conn.execute("SELECT COUNT(*) FROM entity_categories").fetchone()[0] == 0:
             for name, desc in DEFAULT_CATEGORIES:
                 conn.execute("INSERT INTO entity_categories (profile_id, name, description, is_default) VALUES (?, ?, ?, 1)", (pid, name, desc))
+        if conn.execute("SELECT COUNT(*) FROM relationship_types").fetchone()[0] == 0:
             for name, desc, directed in DEFAULT_RELATIONSHIP_TYPES:
                 conn.execute("INSERT INTO relationship_types (profile_id, name, description, directed, is_default) VALUES (?, ?, ?, ?, 1)", (pid, name, desc, directed))
+        for table in ("entity_categories", "relationship_types", "entities"):
+            conn.execute(f"UPDATE {table} SET profile_id = ? WHERE profile_id IS NULL OR profile_id NOT IN (SELECT profile_id FROM taxonomy_profiles)", (pid,))
 
-        conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS passage_search USING fts5(passage_id UNINDEXED, doc_id UNINDEXED, plain_text, tokenize='unicode61')")
+
+def _ensure_search_index(conn: sqlite3.Connection) -> None:
+    """Create the FTS5 index with the Bengali-aware tokenizer and backfill it.
+
+    The index is derived data (``passages`` is the source of truth), so an index
+    built by an older release with the default tokenizer is simply rebuilt.
+    """
+    row = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'passage_search'").fetchone()
+    if row is not None and "tokenchars" not in (row[0] or ""):
+        conn.execute("DROP TABLE passage_search")
+    conn.execute(_FTS_DDL)
+    passages = conn.execute("SELECT COUNT(*) FROM passages").fetchone()[0]
+    indexed = conn.execute("SELECT COUNT(*) FROM passage_search").fetchone()[0]
+    if passages != indexed:
+        conn.execute("DELETE FROM passage_search")
+        conn.execute("INSERT INTO passage_search (passage_id, doc_id, plain_text) SELECT passage_id, doc_id, plain_text FROM passages")
+
+
+def init_db(db_path: str | Path | None = None) -> Path | None:
+    """Create or upgrade the database. Idempotent.
+
+    Returns the path of the pre-migration backup if one was written, else None.
+    An existing database that needs upgrading is backed up FIRST (and the
+    upgrade is refused if the backup fails), then migrated inside a single
+    transaction: every change is applied or none is.
+    """
+    path = Path(db_path) if db_path is not None else DB_PATH
+    backup_path: Path | None = None
+    if path.exists() and path.stat().st_size > 0:
+        needs, version = _needs_migration(path)
+        if needs:
+            backup_path = _backup_database(path, version)
+            logger.info("Backed up %s to %s before migration (user_version %s -> %s).",
+                        path, backup_path, version, SCHEMA_VERSION)
+    with get_connection(path) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        _execute_script(conn, _BASE_SCHEMA)
+        _apply_added_columns(conn)
+        _seed_defaults(conn)
+        _ensure_search_index(conn)
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    return backup_path
 
 def log_audit(conn, record_type, record_id, operation, old_value=None, new_value=None, origin="ui"):
     conn.execute(
@@ -221,6 +399,11 @@ def save_mention(conn, *, entity_id, doc_id, passage_id, surface_form, char_star
     actual_surface = text[char_start:char_end]
     if actual_surface != surface_form:
         raise OffsetValidationError(f"Offset mismatch! Text at [{char_start}:{char_end}] is '{actual_surface}', expected '{surface_form}'.")
+    duplicate = conn.execute(
+        "SELECT mention_id FROM mentions WHERE entity_id = ? AND passage_id = ? AND char_start = ? AND char_end = ? AND deleted_at IS NULL",
+        (entity_id, passage_id, char_start, char_end)).fetchone()
+    if duplicate is not None:
+        raise DuplicateMentionError(f"This entity is already linked to this span as {duplicate['mention_id']}.")
     mention_id = next_mention_id(conn)
     conn.execute("INSERT INTO mentions (mention_id, entity_id, doc_id, passage_id, surface_form, char_start, char_end, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                  (mention_id, entity_id, doc_id, passage_id, surface_form, char_start, char_end, note, utc_now()))
@@ -244,9 +427,34 @@ def update_document_metadata(conn, doc_id, title, author, language, publication_
     conn.execute("UPDATE documents SET title = ?, author = ?, language = ?, publication_info = ? WHERE doc_id = ?", (title, author, language, publication_info, doc_id))
 def soft_delete_document(conn, doc_id): conn.execute("UPDATE documents SET deleted_at = ? WHERE doc_id = ?", (utc_now(), doc_id))
 def restore_document(conn, doc_id): conn.execute("UPDATE documents SET deleted_at = NULL WHERE doc_id = ?", (doc_id,))
+def _purge_document(conn, doc_id: str) -> dict:
+    """Irreversibly remove one document and everything that only exists because of it.
+
+    Removed: passages, FTS rows, mentions, entity candidates, and relationships
+    scoped to the document together with their evidence. KEPT: entities (they are
+    project-wide research objects; their ``doc_id`` pointer is cleared) and
+    relationships scoped to other documents. Returns counts for the audit log.
+    The caller is responsible for taking a backup first.
+    """
+    counts = {
+        "passages": conn.execute("SELECT COUNT(*) FROM passages WHERE doc_id=?", (doc_id,)).fetchone()[0],
+        "mentions": conn.execute("SELECT COUNT(*) FROM mentions WHERE doc_id=?", (doc_id,)).fetchone()[0],
+        "relationships": conn.execute("SELECT COUNT(*) FROM relationships WHERE doc_id=?", (doc_id,)).fetchone()[0],
+    }
+    conn.execute("DELETE FROM evidence_bundles WHERE relationship_id IN (SELECT relationship_id FROM relationships WHERE doc_id=?)", (doc_id,))
+    conn.execute("DELETE FROM relationships WHERE doc_id=?", (doc_id,))
+    conn.execute("UPDATE relationships SET evidence_passage_id=NULL WHERE evidence_passage_id IN (SELECT passage_id FROM passages WHERE doc_id=?)", (doc_id,))
+    conn.execute("UPDATE entities SET doc_id=NULL WHERE doc_id=?", (doc_id,))
+    conn.execute("DELETE FROM entity_candidates WHERE doc_id=?", (doc_id,))
+    conn.execute("DELETE FROM passage_search WHERE doc_id=?", (doc_id,))
+    conn.execute("DELETE FROM documents WHERE doc_id=?", (doc_id,))  # cascades passages and mentions
+    return counts
+
 def permanent_delete_document(conn, doc_id):
-    conn.execute("DELETE FROM documents WHERE doc_id = ?", (doc_id,))
-    conn.execute("DELETE FROM passage_search WHERE doc_id = ?", (doc_id,))
+    if conn.execute("SELECT 1 FROM documents WHERE doc_id=?", (doc_id,)).fetchone() is None:
+        raise ValueError(f"Document not found: {doc_id}")
+    counts = _purge_document(conn, doc_id)
+    log_audit(conn, "documents", doc_id, "permanently_deleted", new_value=str(counts))
 def delete_document(conn, doc_id): permanent_delete_document(conn, doc_id)
 def get_document(conn, doc_id): return conn.execute("SELECT * FROM documents WHERE doc_id = ?", (doc_id,)).fetchone()
 def get_passages(conn, doc_id): return conn.execute("SELECT * FROM passages WHERE doc_id = ? ORDER BY sequence", (doc_id,)).fetchall()
@@ -273,7 +481,7 @@ def get_mentions_for_entity(conn, entity_id):
 def delete_mention(conn, mention_id): conn.execute("UPDATE mentions SET deleted_at = ? WHERE mention_id = ?", (utc_now(), mention_id))
 
 def database_stats(conn):
-    tables = {"documents": "documents WHERE deleted_at IS NULL", "passages": "passages",
+    tables = {"documents": "documents WHERE deleted_at IS NULL", "passages": "passages WHERE doc_id IN (SELECT doc_id FROM documents WHERE deleted_at IS NULL)",
               "entities": "entities WHERE deleted_at IS NULL", "mentions": "mentions WHERE deleted_at IS NULL",
               "relationships": "relationships WHERE deleted_at IS NULL", "categories": "entity_categories"}
     return {key: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for key, table in tables.items()}
@@ -289,11 +497,22 @@ def bulk_save_candidates(conn, candidates):
         conn.executemany("INSERT INTO entity_candidates (doc_id, passage_id, surface_form, char_start, char_end, suggested_category_id, confidence_score, recognition_method, contextual_evidence, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", new_candidates)
     return len(new_candidates)
 
+def _fts_phrase(query: str) -> str:
+    """Quote user text as one FTS5 phrase. Embedded double quotes are doubled."""
+    return '"' + query.replace('"', '""') + '"'
+
 def search_passages_fts(conn, query, doc_id=None):
-    safe_query = f'"{query}"'
+    """Phrase search over passages of ACTIVE (not soft-deleted) documents."""
+    if not query or not query.strip():
+        return []
+    sql = ("SELECT p.passage_id, p.doc_id, p.passage_type, p.plain_text, p.sequence, p.heading_path "
+           "FROM passage_search f JOIN passages p ON f.passage_id = p.passage_id "
+           "JOIN documents d ON d.doc_id = p.doc_id "
+           "WHERE passage_search MATCH ? AND d.deleted_at IS NULL")
+    params = [_fts_phrase(query.strip())]
     if doc_id:
-        return conn.execute("SELECT p.passage_id, p.doc_id, p.passage_type, p.plain_text, p.sequence, p.heading_path FROM passage_search f JOIN passages p ON f.passage_id = p.passage_id WHERE passage_search MATCH ? AND p.doc_id = ? ORDER BY rank", (safe_query, doc_id)).fetchall()
-    return conn.execute("SELECT p.passage_id, p.doc_id, p.passage_type, p.plain_text, p.sequence, p.heading_path FROM passage_search f JOIN passages p ON f.passage_id = p.passage_id WHERE passage_search MATCH ? ORDER BY rank", (safe_query,)).fetchall()
+        sql += " AND p.doc_id = ?"; params.append(doc_id)
+    return conn.execute(sql + " ORDER BY rank", params).fetchall()
 
 # =====================================================================
 # PHASE 4 — Projects, Corpora, Profiles, Geometry, Relationship scope
@@ -320,16 +539,16 @@ def restore_project(conn, project_id):
     log_audit(conn, "projects", str(project_id), "restored")
 def hard_delete_project(conn, project_id):
     corpus_ids = [r["corpus_id"] for r in conn.execute("SELECT corpus_id FROM corpora WHERE project_id=?", (project_id,)).fetchall()]
-    doc_ids = [r["doc_id"] for r in conn.execute(f"SELECT doc_id FROM documents WHERE corpus_id IN ({','.join('?'*len(corpus_ids)) or 'NULL'})", corpus_ids).fetchall()] if corpus_ids else []
+    doc_ids = []
+    for cid in corpus_ids:
+        doc_ids += [r["doc_id"] for r in conn.execute("SELECT doc_id FROM documents WHERE corpus_id=?", (cid,)).fetchall()]
+    totals = {"passages": 0, "mentions": 0, "relationships": 0}
     for d in doc_ids:
-        conn.execute("DELETE FROM evidence_bundles WHERE relationship_id IN (SELECT relationship_id FROM relationships WHERE doc_id=?)", (d,))
-        conn.execute("DELETE FROM relationships WHERE doc_id=?", (d,))
-        conn.execute("DELETE FROM entity_candidates WHERE doc_id=?", (d,))
-        conn.execute("DELETE FROM documents WHERE doc_id=?", (d,))
-        conn.execute("DELETE FROM passage_search WHERE doc_id=?", (d,))
+        for k, v in _purge_document(conn, d).items():
+            totals[k] += v
     conn.execute("DELETE FROM corpora WHERE project_id=?", (project_id,))
     conn.execute("DELETE FROM projects WHERE project_id=?", (project_id,))
-    log_audit(conn, "projects", str(project_id), "hard_deleted", new_value=f"{len(corpus_ids)} corpora, {len(doc_ids)} docs")
+    log_audit(conn, "projects", str(project_id), "hard_deleted", new_value=f"{len(corpus_ids)} corpora, {len(doc_ids)} docs, {totals}")
 def list_projects(conn, include_deleted=False):
     q = "SELECT * FROM projects" + ("" if include_deleted else " WHERE deleted_at IS NULL") + " ORDER BY project_id"
     return conn.execute(q).fetchall()
@@ -341,13 +560,12 @@ def soft_delete_corpus(conn, corpus_id): conn.execute("UPDATE corpora SET delete
 def restore_corpus(conn, corpus_id): conn.execute("UPDATE corpora SET deleted_at=NULL WHERE corpus_id=?", (corpus_id,))
 def hard_delete_corpus(conn, corpus_id):
     doc_ids = [r["doc_id"] for r in conn.execute("SELECT doc_id FROM documents WHERE corpus_id=?", (corpus_id,)).fetchall()]
+    totals = {"passages": 0, "mentions": 0, "relationships": 0}
     for d in doc_ids:
-        conn.execute("DELETE FROM evidence_bundles WHERE relationship_id IN (SELECT relationship_id FROM relationships WHERE doc_id=?)", (d,))
-        conn.execute("DELETE FROM relationships WHERE doc_id=?", (d,))
-        conn.execute("DELETE FROM entity_candidates WHERE doc_id=?", (d,))
-        conn.execute("DELETE FROM documents WHERE doc_id=?", (d,))
-        conn.execute("DELETE FROM passage_search WHERE doc_id=?", (d,))
+        for k, v in _purge_document(conn, d).items():
+            totals[k] += v
     conn.execute("DELETE FROM corpora WHERE corpus_id=?", (corpus_id,))
+    log_audit(conn, "corpora", str(corpus_id), "hard_deleted", new_value=f"{len(doc_ids)} docs, {totals}")
 def move_document_to_corpus(conn, doc_id, target_corpus_id):
     if not conn.execute("SELECT 1 FROM documents WHERE doc_id=? AND deleted_at IS NULL", (doc_id,)).fetchone():
         raise ValueError("Active document not found.")
@@ -401,6 +619,12 @@ def list_relationships(conn, *, scope="doc", doc_id=None):
     base += " ORDER BY r.created_at DESC"
     return conn.execute(base, params).fetchall()
 
+def get_relationships(conn, *, doc_id=None, unscoped_only=False):
+    """Active relationships whose two entities are both active (for graphs and exports)."""
+    rows = list_relationships(conn, scope="unassigned" if unscoped_only else ("doc" if doc_id else "all"), doc_id=doc_id)
+    active = {r["entity_id"] for r in conn.execute("SELECT entity_id FROM entities WHERE deleted_at IS NULL")}
+    return [r for r in rows if r["source_entity_id"] in active and r["target_entity_id"] in active]
+
 def save_relationship(conn, source_id, target_id, type_id, description, doc_id=None, confidence=None, research_assessment="unassessed"):
     rel_id = next_relationship_id(conn)
     if confidence not in {"low", "medium", "high", None}:
@@ -432,6 +656,8 @@ def add_evidence_bundle(conn, rel_id, domain, source_text, context="", *, source
     if not source_text or not source_text.strip(): raise ValueError("Evidence source text cannot be empty.")
     if verification_status not in {"unverified", "checked", "corroborated", "contested", "rejected"}:
         raise ValueError(f"Invalid verification status: {verification_status}")
+    if publication_year is not None:
+        publication_year = str(publication_year).strip() or None  # TEXT column: allows "c. 1998", "1998-99"
     conn.execute("INSERT INTO evidence_bundles (relationship_id, evidence_domain, source_text, context, created_at, source_type, source_identifier, author, source_title, publisher, publication_year, page_reference, url, access_date, verification_status, researcher_note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                  (rel_id, domain, source_text.strip(), context, utc_now(), source_type, source_identifier, author, source_title, publisher, publication_year, page_reference, url, access_date, verification_status, researcher_note))
     ev_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]

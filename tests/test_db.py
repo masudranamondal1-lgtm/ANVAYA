@@ -58,7 +58,7 @@ def test_data_survives_reconnection(db_path):
 def test_delete_cascades_to_passages(db_path):
     doc_id = _import(db_path)
     with db.get_connection(db_path) as conn:
-        db.delete_document(conn, doc_id)
+        db.permanent_delete_document(conn, doc_id)
         assert db.get_document(conn, doc_id) is None
         assert db.get_passages(conn, doc_id) == []
 

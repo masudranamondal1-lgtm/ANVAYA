@@ -262,8 +262,13 @@ def page_projects() -> None:
                     if not st.session_state.get(f"confirm_perm_proj_{pid}"):
                         st.session_state[f"confirm_perm_proj_{pid}"] = st.checkbox("I understand: this deletes all corpora and documents in this project", key=f"chk_perm_proj_{pid}")
                         st.stop()
-                    with db.get_connection() as conn:
-                        db.hard_delete_project(conn, pid)
+                    try:
+                        st.session_state["textencode_latest_backup"] = db.create_safe_backup()  # back up first
+                        with db.get_connection() as conn:
+                            db.hard_delete_project(conn, pid)
+                    except Exception as exc:
+                        st.error(f"Project was NOT deleted: {exc}")
+                        st.stop()
                     safe_rerun()
                 with db.get_connection() as conn:
                     corpora = db.get_corpora(conn, pid)
@@ -652,9 +657,13 @@ def page_manual_annotation() -> None:
                     st.error("That exact word or phrase does not occur in this passage.")
                 else:
                     start, end = occurrences[occurrence - 1]
-                    with db.get_connection() as conn:
-                        db.save_mention(conn, entity_id=entity_options[entity_label], doc_id=doc_id, passage_id=passage["passage_id"], surface_form=surface.strip(), char_start=start, char_end=end, note=note.strip() or None)
-                    safe_rerun()
+                    try:
+                        with db.get_connection() as conn:
+                            db.save_mention(conn, entity_id=entity_options[entity_label], doc_id=doc_id, passage_id=passage["passage_id"], surface_form=surface.strip(), char_start=start, char_end=end, note=note.strip() or None)
+                    except (db.DuplicateMentionError, db.OffsetValidationError) as exc:
+                        st.error(str(exc))
+                    else:
+                        safe_rerun()
         else:
             st.info("This document needs passages and at least one registered entity.")
     with link_tab:
@@ -1165,10 +1174,14 @@ def page_trash() -> None:
                     safe_rerun()
                 confirm = delete_col.checkbox("I understand this is irreversible", key=f"confirm_delete_doc_{document['doc_id']}")
                 if delete_col.button("Permanently delete", key=f"permanent_doc_{document['doc_id']}", disabled=not confirm):
-                    with db.get_connection() as conn:
-                        conn.execute("DELETE FROM relationships WHERE doc_id=?", (document["doc_id"],))
-                        conn.execute("DELETE FROM entity_candidates WHERE doc_id=?", (document["doc_id"],))
-                        db.permanent_delete_document(conn, document["doc_id"])
+                    try:
+                        backup = db.create_safe_backup()  # irreversible action: always back up first
+                        with db.get_connection() as conn:
+                            db.permanent_delete_document(conn, document["doc_id"])
+                        st.session_state["textencode_latest_backup"] = backup
+                    except Exception as exc:
+                        st.error(f"Document was NOT deleted: {exc}")
+                        st.stop()
                     safe_rerun()
     if deleted_entities:
         st.subheader("Deleted Entities")
