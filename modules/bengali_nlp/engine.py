@@ -20,6 +20,7 @@ import regex
 
 from . import karaka, named_heads
 from .categories import category_for
+from .variants import spelling_key
 from .morphology.compound_analyzer import is_function_word, is_numeral_like, is_valid_compound_modifier
 from .morphology.exceptions import CLASSIFIERS, HEAD_NOUNS, STOPWORDS, TITLES
 from .morphology.lexicon import DETERMINERS_ADJ, EPITHETS, GENERIC_NOUNS, INTERJECTIONS, OFFICE_ROLES
@@ -89,6 +90,7 @@ def _known_roots(existing_entities) -> dict:
 
 def _passage_candidates(p, cat_map, known, person_cat_id, names=None, places=None, phrases=None):
     text = p["plain_text"]
+    known_spelling = {spelling_key(k): v for k, v in known.items()}
     tokens = tokenize(text)
     found = []
 
@@ -113,14 +115,20 @@ def _passage_candidates(p, cat_map, known, person_cat_id, names=None, places=Non
             if _norm(prefix + lw) not in known and (is_function_word(lw) or is_verb(lw)):
                 continue  # আমরা is not আম + রা, বাড়িয়ে is not বাড়ি + য়ে
             stem, suffix, label = base_form(lw, accept=lambda s: _norm(prefix + s) in known)
+            variant = False
+            if not stem:
+                stem, suffix, label = base_form(lw, accept=lambda s: spelling_key(prefix + s) in known_spelling and len(prefix + s) >= 4)
+                variant = bool(stem)
             if not stem:
                 continue
             start, end = window[0]["start"], last["start"] + len(stem)
             surface = text[start:end]
-            note = "Matched known entity"
+            key = _norm(prefix + stem)
+            cat = known[key] if key in known else known_spelling[spelling_key(prefix + stem)]
+            note = "Matched known entity" + (" (spelling variant)" if variant else "")
             if suffix:
                 note += f"; case suffix '-{suffix}' ({label}) left out of the span"
-            found.append(_make_cand(p, surface, start, end, known[_norm(prefix + stem)], 0.95, "dictionary", note))
+            found.append(_make_cand(p, surface, start, end, cat, 0.85 if variant else 0.95, "dictionary", note))
             covered_by_known.update(range(i, i + size))
             i += size
             matched = True

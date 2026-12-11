@@ -112,9 +112,9 @@ def apply_theme(mode_name: str):
         .reader-container * {{ color: var(--text) !important; }}
         mark {{ background-color: var(--highlight) !important; color: var(--text) !important; padding: 0 4px; border-radius: 3px; font-weight: 500; }}
         
-        .metric-container {{ background: var(--surface); padding: 20px; border-radius: 6px; border: 1px solid var(--border); }}
-        .metric-label {{ color: var(--text-muted) !important; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 5px; }}
-        .metric-value {{ font-family: 'Source Serif 4', serif; font-size: 2.2rem; color: var(--text) !important; font-weight: 600; }}
+        .metric-container {{ background: var(--surface); padding: 14px 16px; border-radius: 6px; border: 1px solid var(--border); margin-bottom: 10px; min-width: 0; }}
+        .metric-label {{ color: var(--text-muted) !important; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+        .metric-value {{ font-family: 'Source Serif 4', serif; font-size: clamp(1.3rem, 2.4vw, 2.1rem); color: var(--text) !important; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
         
         #MainMenu {{visibility: hidden;}} footer {{visibility: hidden;}}
     </style>

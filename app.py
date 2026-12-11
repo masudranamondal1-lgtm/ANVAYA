@@ -1,5 +1,6 @@
 """TextEncode v0.6 — Research-centred Digital Humanities workstation."""
 from __future__ import annotations
+import functools
 import html
 import json
 import math
@@ -92,13 +93,29 @@ def find_all_occurrences(text: str, needle: str) -> list[tuple[int, int]]:
 def cached_stats(text: str) -> dict:
     return text_analysis.get_basic_stats(text)
 
-@st.cache_data(show_spinner=False)
-def cached_frequency(text: str, limit: int) -> list:
-    return text_analysis.get_word_frequency(text, limit)
+@functools.lru_cache(maxsize=200000)
+def _is_function_token(token: str) -> bool:
+    from modules.bengali_nlp.morphology.compound_analyzer import is_function_word
+    from modules.bengali_nlp.morphology.verb_analyzer import is_verb
+    return is_function_word(token) or is_verb(token) or len(token) < 2 or bool(text_analysis.filter_stopwords([token]) == [])
 
 @st.cache_data(show_spinner=False)
-def cached_ngrams(text: str, n: int, limit: int) -> list:
-    return text_analysis.get_ngrams(text, n, limit)
+def cached_frequency(text: str, limit: int, hide_function_words: bool = False) -> list:
+    if not hide_function_words:
+        return text_analysis.get_word_frequency(text, limit)
+    from collections import Counter
+    counts = Counter(t for t in text_analysis.tokenize(text) if not _is_function_token(t))
+    return counts.most_common(limit)
+
+@st.cache_data(show_spinner=False)
+def cached_ngrams(text: str, n: int, limit: int, hide_function_words: bool = False) -> list:
+    if not hide_function_words:
+        return text_analysis.get_ngrams(text, n, limit)
+    from collections import Counter
+    tokens = text_analysis.tokenize(text)
+    grams = Counter(" ".join(tokens[i:i + n]) for i in range(len(tokens) - n + 1)
+                    if not _is_function_token(tokens[i]) and not _is_function_token(tokens[i + n - 1]))
+    return grams.most_common(limit)
 
 def render_empty(message: str) -> None:
     components.empty_state(message)
@@ -491,14 +508,16 @@ def page_text_analysis() -> None:
         components.metric_row([{"label": str(k).replace("_", " ").title(), "value": v} for k, v in stats.items()])
     with freq_tab:
         limit = st.slider("Top terms", 10, 200, 50, 10, key="scoped_freq_limit")
-        values = cached_frequency(full_text, limit)
+        hide_fw = st.toggle("Hide function words and verb forms (না, করে, আর, বলল …)", value=True, key="scoped_freq_hide")
+        values = cached_frequency(full_text, limit, hide_fw)
         if values:
             st.dataframe(pd.DataFrame(values, columns=["Term", "Frequency"]), hide_index=True, width="stretch")
         else:
             st.info("No frequency results.")
     with ngram_tab:
         n = st.radio("N-gram size", [2, 3, 4], horizontal=True, key="scoped_ngram_size")
-        values = cached_ngrams(full_text, n, 50)
+        hide_ng = st.toggle("Skip n-grams that begin or end with a function word or verb", value=True, key="scoped_ngram_hide")
+        values = cached_ngrams(full_text, n, 50, hide_ng)
         if values:
             st.dataframe(pd.DataFrame(values, columns=["N-gram", "Frequency"]), hide_index=True, width="stretch")
         else:
@@ -533,9 +552,9 @@ def page_network_analysis() -> None:
         source_id, target_id = relation["source_entity_id"], relation["target_entity_id"]
         nodes.setdefault(source_id, Node(id=source_id, label=relation["source_name"], size=22, color="#244C56"))
         nodes.setdefault(target_id, Node(id=target_id, label=relation["target_name"], size=22, color="#A7895B"))
-        edges.append(Edge(source=source_id, target=target_id, label=relation["type_name"], color="#E5E2DB"))
-    st.caption(f"{len(scoped_docs)} document(s) · {len(nodes)} entities · {len(edges)} relationship records")
-    agraph(nodes=list(nodes.values()), edges=edges, config=Config(width="100%", height=650, directed=True, physics=True, hierarchical=False, nodeHighlightBehavior=True, highlightColor="#F7A7A6", collapsible=False))
+        edges.append(Edge(source=source_id, target=target_id, label=relation["type_name"], color="#6B7280"))
+    st.caption(f"{len(scoped_docs)} document(s) · {len(nodes)} entities · {len(edges)} relationship records · drag nodes to rearrange, scroll to zoom")
+    agraph(nodes=list(nodes.values()), edges=edges, config=Config(width="100%", height=480, directed=True, physics=True, hierarchical=False, nodeHighlightBehavior=True, highlightColor="#F7A7A6", collapsible=False))
     with st.expander("Relationship data"):
         st.dataframe(pd.DataFrame(rows_as_dicts(relations)), hide_index=True, width="stretch")
 
@@ -749,13 +768,19 @@ def page_entities() -> None:
             if not canonical_name.strip():
                 st.error("Canonical name is required.")
             else:
-                try:
-                    with db.get_connection() as conn:
-                        entity_id = db.next_entity_id(conn)
-                        conn.execute("INSERT INTO entities (entity_id, profile_id, canonical_name, category_id, alt_names, description, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)", (entity_id, profile_id, canonical_name.strip(), category_options[category_name], aliases.strip() or None, description.strip() or None, db.utc_now()))
-                    safe_rerun()
-                except Exception as exc:
-                    st.error(f"Could not register entity: {exc}")
+                with db.get_connection() as conn:
+                    match_id, match_how = name_variants.match_entity(canonical_name, [dict(e) for e in db.get_entities(conn, profile_id)])
+                if match_id and not st.session_state.get(f"add_dup_ok_{canonical_name.strip()}"):
+                    st.session_state[f"add_dup_ok_{canonical_name.strip()}"] = True
+                    st.warning(f"An entity with this name already exists ({match_id}, {match_how}). Press Register again to create a separate one anyway, "
+                               "or add this name as an alias of the existing entity in Entity profile & edit.")
+                else:
+                    try:
+                        with db.get_connection() as conn:
+                            entity_ops.create_entity(conn, profile_id, canonical_name, category_options[category_name], aliases.strip() or None, description.strip() or None)
+                        st.success(f"Registered '{canonical_name.strip()}'.")
+                    except Exception as exc:
+                        st.error(f"Could not register entity: {exc}")
     with document_tab:
         if not documents:
             st.info("Import documents to inspect document-specific entities.")
@@ -1087,9 +1112,36 @@ def page_trash() -> None:
         deleted_rels = conn.execute("SELECT r.relationship_id, r.deleted_at, s.canonical_name AS sn, t.canonical_name AS tn, rt.name AS type_name, r.doc_id FROM relationships r JOIN entities s ON s.entity_id=r.source_entity_id JOIN entities t ON t.entity_id=r.target_entity_id JOIN relationship_types rt ON rt.type_id=r.type_id WHERE r.deleted_at IS NOT NULL ORDER BY r.deleted_at DESC").fetchall()
         deleted_profs = db.list_profiles(conn, include_deleted=True)
         deleted_profs = [p for p in deleted_profs if p["deleted_at"] is not None]
-    if not deleted_docs and not deleted_entities and not deleted_rels and not deleted_profs:
+        deleted_projects = [dict(p) for p in conn.execute("""
+            SELECT p.project_id, p.name, p.deleted_at,
+                   (SELECT COUNT(*) FROM corpora c WHERE c.project_id = p.project_id) AS corpora,
+                   (SELECT COUNT(*) FROM documents d JOIN corpora c ON c.corpus_id = d.corpus_id WHERE c.project_id = p.project_id) AS documents
+            FROM projects p WHERE p.deleted_at IS NOT NULL ORDER BY p.deleted_at DESC""")]
+    if not deleted_docs and not deleted_entities and not deleted_rels and not deleted_profs and not deleted_projects:
         render_empty("Trash is empty.")
         return
+    if deleted_projects:
+        st.subheader("Deleted Projects")
+        for project in deleted_projects:
+            with st.container(border=True):
+                st.markdown(f"**{html.escape(project['name'])}** (Project {project['project_id']})")
+                st.caption(f"Deleted: {project['deleted_at']} · {project['corpora']} corpus/corpora · {project['documents']} document(s)")
+                restore_col, delete_col = st.columns(2)
+                if restore_col.button("Restore project", key=f"restore_project_{project['project_id']}", type="primary"):
+                    with db.get_connection() as conn:
+                        db.restore_project(conn, project["project_id"])
+                    safe_rerun()
+                confirm = delete_col.checkbox("I understand this is irreversible (its documents are deleted too)", key=f"confirm_delete_project_{project['project_id']}")
+                if delete_col.button("Permanently delete project", key=f"permanent_project_{project['project_id']}", disabled=not confirm):
+                    try:
+                        backup = db.create_safe_backup()
+                        with db.get_connection() as conn:
+                            db.hard_delete_project(conn, project["project_id"])
+                        st.session_state["textencode_latest_backup"] = backup
+                    except Exception as exc:
+                        st.error(f"Project was NOT deleted: {exc}")
+                        st.stop()
+                    safe_rerun()
     if deleted_docs:
         st.subheader("Deleted Documents")
         for document in deleted_docs:

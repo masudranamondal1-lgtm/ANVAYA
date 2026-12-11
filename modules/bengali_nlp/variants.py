@@ -44,6 +44,18 @@ def base_name(name: str) -> str:
     return s.rstrip("্").strip()
 
 
+_SPELLING_RULES = [("চ্ছ", "ছ"), ("ী", "ি"), ("ূ", "ু"), ("ণ", "ন"), ("ষ", "শ"), ("স", "শ"), ("ৎ", "ত"), ("ঋ", "রি"),
+                   ("য়", "য়"), ("ড়", "ড়"), ("ঢ়", "ঢ়"), ("ঁ", ""), ("\u200c", ""), ("\u200d", "")]
+
+
+def spelling_key(s: str) -> str:
+    """A key that is equal for common Bengali spelling variants (ইচ্ছামতী / ইছামতী / ইছামতি, মণ্ডল / মন্ডল)."""
+    k = unicodedata.normalize("NFC", s or "").strip().lower()
+    for a, b in _SPELLING_RULES:
+        k = k.replace(a, b)
+    return k.rstrip("\u09cd")
+
+
 def _skeleton(s: str) -> str:
     return s.replace("্", "").replace(" ", "").replace("-", "")
 
@@ -70,6 +82,8 @@ def variant_reason(a: str, b: str):
         return "same", f"same base name '{ba}' (honorific, title or case ending removed)"
     if _skeleton(ba) == _skeleton(bb) and len(_skeleton(ba)) >= 3:
         return "spelling", "differs only by hasanta, space or hyphen"
+    if len(ba) >= 3 and spelling_key(ba) == spelling_key(bb):
+        return "spelling", "spelling variant (চ্ছ/ছ, ী/ি, ণ/ন, শ/ষ/স …)"
     if min(len(ba), len(bb)) >= 4 and _distance(ba, bb) == 1:
         return "spelling", "differs by one letter (possible spelling variant)"
     short, long_ = sorted((ba, bb), key=len)
@@ -93,6 +107,8 @@ def match_entity(surface: str, entities):
         names = entity_names(e)
         if any(norm(n) == s for n in names):
             return e["entity_id"], "exact name or alias"
+        if any(spelling_key(n) == spelling_key(surface) for n in names):
+            by_base.append(e["entity_id"])
         if b and any(base_name(n) == b for n in names):
             by_base.append(e["entity_id"])
     if len(by_base) == 1:

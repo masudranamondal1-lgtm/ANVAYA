@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased - second page-by-page audit
+
+- Bengali spelling variants are one name (চ্ছ/ছ, ী/ি, ূ/ু, ণ/ন, শ/ষ/স, ৎ/ত, চন্দ্রবিন্দু): ইচ্ছামতী/ইছামতী/ইছামতি match the same entity (dictionary match at 0.85, variant suggestions, preselection).
+- Text Analysis: word frequency and n-grams can hide function words and verb forms (default on); cached again (an edit had detached the cache; 16 s -> under 3 s).
+- Metric cards wrap three per row with thousands separators; labels and numbers no longer break mid-word in narrow windows.
+- Network graph: visible edge colour, smaller height so it sits on screen, usage hint.
+- Trash & Recovery lists deleted projects with Restore and backed-up permanent delete (they could not be recovered anywhere before).
+- Entity Catalogue "Add entity" uses the audited create path and warns when the name (or a spelling variant) already exists.
+
+
 ## Unreleased - data health and repair, page-by-page audit fixes
 
 - Data health check on the Dashboard (`database/repair.py`, also `python -m database.repair textencode.db [--apply]`): restores entities renamed after wrong links (from the audit log), returns mass mis-links (an entity with >= 3 written forms unlike its names) to the review queue, and puts bulk-rejected person/place names back to pending. Backup first; nothing is deleted.
