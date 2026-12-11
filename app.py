@@ -662,16 +662,15 @@ def page_manual_annotation() -> None:
     cat_options = {c["name"]: c["category_id"] for c in categories}
     annotate_tab, register_tab = st.tabs(["Annotate text", "Register an entity"])
     with register_tab:
-        with st.form("manual_register_single_entity"):
-            name = st.text_input("Canonical entity name *")
-            category = st.selectbox("Category", list(cat_options))
-            aliases = st.text_input("Aliases (comma-separated)")
-            description = st.text_area("Description")
-            create = st.form_submit_button("Register entity", type="primary")
+        name = st.text_input("Canonical entity name *", key="manual_reg_name")
+        reg_cat = components.category_picker(categories, None, key="manual_reg_cat")
+        aliases = st.text_input("Aliases (comma-separated)", key="manual_reg_alias")
+        description = st.text_area("Description", key="manual_reg_desc")
+        create = st.button("Register entity", type="primary", key="manual_reg_btn")
         if create:
             try:
                 with db.get_connection() as conn:
-                    entity_ops.create_entity(conn, profile_id, name, cat_options[category], aliases.strip() or None, description.strip() or None)
+                    entity_ops.create_entity(conn, profile_id, name, components.resolve_category(conn, profile_id, reg_cat), aliases.strip() or None, description.strip() or None)
                 st.success("Entity registered.")
                 safe_rerun()
             except ValueError as exc:
@@ -716,15 +715,14 @@ def page_manual_annotation() -> None:
             if match_id and target == match_id:
                 st.caption(f"Preselected: {match_how}.")
         else:
-            c1, c2 = st.columns([1.4, 1])
-            new_name = c1.text_input("Entity name", value=surface.strip(), key=f"manual_newname_{pid}_{surface}")
-            new_cat = c2.selectbox("Category", list(cat_options), key=f"manual_newcat_{pid}")
+            new_name = st.text_input("Entity name", value=surface.strip(), key=f"manual_newname_{pid}_{surface}")
+            new_cat = components.category_picker(categories, None, key=f"manual_newcat_{pid}")
         note = st.text_input("Research note (optional)", key=f"manual_note_{pid}")
         if st.button("Save mention", type="primary", key=f"manual_save_{pid}"):
             try:
                 with db.get_connection() as conn:
                     if mode == "New entity":
-                        target = entity_ops.create_entity(conn, profile_id, new_name, cat_options[new_cat])
+                        target = entity_ops.create_entity(conn, profile_id, new_name, components.resolve_category(conn, profile_id, new_cat))
                     if not target:
                         raise ValueError("Choose the entity first.")
                     db.save_mention(conn, entity_id=target, doc_id=doc_id, passage_id=pid, surface_form=surface.strip(), char_start=start, char_end=end, note=note.strip() or None)
@@ -888,6 +886,36 @@ def page_entities() -> None:
                         safe_rerun()
         else:
             st.info("No pending candidates. Run a search above.")
+
+def _render_taxonomy_packs(profile_id) -> None:
+    from database import taxonomy_packs
+    st.caption("Ready-made categories (with sub-categories: Fruit under Plant, Bird under Animal …) and relationship types "
+               "(kinship, social, work & power, space, ecology, belief, interpretation). Tick what you want; nothing is added otherwise. "
+               "Existing names are never duplicated.")
+    with db.get_connection() as conn:
+        cats, types = taxonomy_packs.preview(conn, profile_id)
+    cframe = pd.DataFrame([{"add": not c["exists"], "category": c["name"], "inside": c["parent"] or "— top level —",
+                            "description": c["description"], "status": "already exists" if c["exists"] else ""} for c in cats])
+    st.markdown("**Entity categories**")
+    cedit = st.data_editor(cframe, hide_index=True, width="stretch", height=320, key="pack_cats",
+                           disabled=["category", "inside", "description", "status"],
+                           column_config={"add": st.column_config.CheckboxColumn("add", width="small")})
+    tframe = pd.DataFrame([{"add": not t["exists"], "type": t["name"], "group": t["group"], "directed": t["directed"],
+                            "description": t["description"], "status": "already exists" if t["exists"] else ""} for t in types])
+    st.markdown("**Relationship types**")
+    tedit = st.data_editor(tframe, hide_index=True, width="stretch", height=320, key="pack_types",
+                           disabled=["type", "group", "directed", "description", "status"],
+                           column_config={"add": st.column_config.CheckboxColumn("add", width="small")})
+    want_c = [r["category"] for _, r in cedit.iterrows() if r["add"] and not r["status"]]
+    want_t = [r["type"] for _, r in tedit.iterrows() if r["add"] and not r["status"]]
+    if st.button(f"Add {len(want_c)} categor{'y' if len(want_c) == 1 else 'ies'} and {len(want_t)} relationship type(s)",
+                 type="primary", disabled=not (want_c or want_t), key="pack_apply"):
+        with db.get_connection() as conn:
+            added_c, added_t = taxonomy_packs.apply(conn, profile_id, want_c, want_t)
+        st.session_state["pack_flash"] = f"Added {added_c} categor{'y' if added_c == 1 else 'ies'} and {added_t} relationship type(s)."
+        safe_rerun()
+    if st.session_state.get("pack_flash"):
+        st.success(st.session_state.pop("pack_flash"))
 
 def page_lexicon() -> None:
     components.page_header("Lexicon", "Word lists of birds, fish, insects, plants, places … used to recognise kinds of things.")
@@ -1058,12 +1086,10 @@ def _review_one_by_one(doc_id, profile_id, categories, min_conf) -> None:
             context_end = min(len(passage_text), phrase_end + 80)
             st.text(passage_text[context_start:context_end])
             suggested_category = candidate.get("suggested_category_name")
-            category_names = list(categories_by_name)
-            if not category_names:
+            if not categories:
                 st.warning("No categories exist in the taxonomy.")
                 continue
-            category_index = category_names.index(suggested_category) if suggested_category in category_names else 0
-            category = st.selectbox("Category", category_names, index=category_index, key=f"candidate_category_v2_{candidate['candidate_id']}")
+            cat_choice = None
             match_id, match_how = name_variants.match_entity(selected_phrase, entities)
             decision = st.radio("Decision", ["Link to existing entity", "Create new entity", "Reject", "Defer"], index=0 if match_id else 1,
                                 horizontal=True, key=f"candidate_decision_{candidate['candidate_id']}_{bool(match_id)}")
@@ -1081,6 +1107,7 @@ def _review_one_by_one(doc_id, profile_id, categories, min_conf) -> None:
                     st.info("No existing entity. Choose Create new entity.")
             elif decision == "Create new entity":
                 new_name = st.text_input("Canonical entity name", value=selected_phrase, key=f"candidate_canonical_{candidate['candidate_id']}_{zlib.crc32(selected_phrase.encode('utf-8'))}")
+                cat_choice = components.category_picker(categories, suggested_category, key=f"candidate_category_v2_{candidate['candidate_id']}")
             apply_all = False
             if decision in ("Link to existing entity", "Create new entity") and same_text_pending > 1:
                 apply_all = st.checkbox(f"Apply to all {same_text_pending} pending suggestions reading '{candidate['surface_form']}' in this document",
@@ -1103,8 +1130,7 @@ def _review_one_by_one(doc_id, profile_id, categories, min_conf) -> None:
                             if decision == "Link to existing entity":
                                 entity_id = entity_options[linked_entity]
                             else:
-                                entity_id = db.next_entity_id(conn)
-                                conn.execute("INSERT INTO entities (entity_id, profile_id, canonical_name, category_id, created_at) VALUES (?, ?, ?, ?, ?)", (entity_id, profile_id, new_name.strip(), categories_by_name[category], db.utc_now()))
+                                entity_id = entity_ops.create_entity(conn, profile_id, new_name, components.resolve_category(conn, profile_id, cat_choice))
                             db.save_mention(conn, entity_id=entity_id, doc_id=doc_id, passage_id=candidate["passage_id"], surface_form=selected_phrase, char_start=phrase_start, char_end=phrase_end)
                             db.update_candidate_status(conn, candidate["candidate_id"], "accepted")
                             if apply_all:
@@ -1312,7 +1338,9 @@ def page_taxonomy_manager() -> None:
                     for nm, dsc, dr in db.DEFAULT_RELATIONSHIP_TYPES:
                         conn.execute("INSERT INTO relationship_types (profile_id,name,description,directed,is_default) VALUES (?,?,?,?,1)", (npid, nm, dsc, dr))
                 safe_rerun()
-    cat_tab, rel_tab, attr_tab, export_tab = st.tabs(["Entity Categories", "Relationship Types", "Custom Metadata", "Export"])
+    pack_tab, cat_tab, rel_tab, attr_tab, export_tab = st.tabs(["📦 Add from packs", "Entity Categories", "Relationship Types", "Custom Metadata", "Export"])
+    with pack_tab:
+        _render_taxonomy_packs(profile_id)
     with cat_tab:
         with db.get_connection() as conn:
             categories = db.get_categories(conn, profile_id)

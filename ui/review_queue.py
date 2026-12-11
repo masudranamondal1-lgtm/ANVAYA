@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from database import db, entity_ops as ops, lexicon
+from ui import components
 from modules.bengali_nlp import variants
 from modules.bengali_nlp.morphology.suffixes import suffix_splits
 
@@ -78,11 +79,9 @@ def render_grouped(doc_id: str, profile_id: int, categories, min_conf: float) ->
             if lex_entry:
                 st.caption(f"From the lexicon: {lex_entry['group_label'] or ''} {('· ' + lex_entry['scientific_name']) if lex_entry['scientific_name'] else ''} "
                            f"{('· Wikidata ' + lex_entry['wikidata_id']) if lex_entry['wikidata_id'] else ''}")
-            c1, c2 = st.columns([1.4, 1])
-            name = c1.text_input("Entity name", value=variants.base_name(span) if g["methods"] and "fused" in g["methods"] else span,
+            name = st.text_input("Entity name", value=variants.base_name(span) if g["methods"] and "fused" in g["methods"] else span,
                                  key=f"grp_name_{doc_id}_{form}_{span}")
-            default_cat = cat_name.get(g["category_id"])
-            cat = c2.selectbox("Category", cat_names, index=cat_names.index(default_cat) if default_cat in cat_names else 0, key=f"grp_cat_{doc_id}_{form}")
+            cat_choice = components.category_picker(categories, cat_name.get(g["category_id"]), key=f"grp_cat_{doc_id}_{form}")
             aliases = st.text_input("Other names / variants (comma-separated, optional)", value="" if span == form else form, key=f"grp_alias_{doc_id}_{form}_{span}")
             if match_id:
                 st.warning(f"An entity with a matching name exists ({match_how}). Consider linking instead.")
@@ -112,7 +111,7 @@ def render_grouped(doc_id: str, profile_id: int, categories, min_conf: float) ->
                             if lex_entry and (lex_entry["scientific_name"] or lex_entry["wikidata_id"]):
                                 desc = "; ".join(x for x in (lex_entry["scientific_name"] and f"Scientific name: {lex_entry['scientific_name']}",
                                                               lex_entry["wikidata_id"] and f"Wikidata: {lex_entry['wikidata_id']}") if x)
-                            target = ops.create_entity(conn, profile_id, name, dict((c["name"], c["category_id"]) for c in categories)[cat], alias_text, desc)
+                            target = ops.create_entity(conn, profile_id, name, components.resolve_category(conn, profile_id, cat_choice), alias_text, desc)
                             if lex_entry and lex_entry["wikidata_id"]:
                                 db.init_external_authorities(conn)
                                 auth = conn.execute("SELECT authority_id FROM external_authorities WHERE namespace = 'wikidata'").fetchone()

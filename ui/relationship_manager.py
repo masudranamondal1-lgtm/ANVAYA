@@ -27,6 +27,10 @@ def _entity_picker(label, rows, key, categories, default=None, exclude=None):
                         format_func=lambda x: f"{by_id[x]['canonical_name']} · {by_id[x]['category_name']} · {by_id[x]['mentions']}× [{x}]")
 
 
+def profile_id_for(conn, entity_id):
+    return conn.execute("SELECT profile_id FROM entities WHERE entity_id = ?", (entity_id,)).fetchone()[0]
+
+
 def _doc_options(documents):
     opts = {"🌐 Not tied to one document": None}
     opts.update({f"{d['doc_id']} — {d['title'] or 'Untitled'}": d["doc_id"] for d in documents})
@@ -64,10 +68,19 @@ def _render_add(rows, types, documents):
     st.caption("Entities are listed most-mentioned first. Choose a category to narrow the list.")
     src = _entity_picker("Source entity", rows, "ra_src", None)
     tgt = _entity_picker("Target entity", rows, "ra_tgt", None, exclude=src)
-    type_id = st.selectbox("Relationship type", list(type_by_id), key="ra_type",
-                           format_func=lambda t: f"{type_by_id[t]['name']}" + ("" if type_by_id[t]["directed"] else " (undirected)")
+    NEW = "__new__"
+    type_ids = sorted(type_by_id, key=lambda t: ((type_by_id[t]["group_name"] or "").lower(), type_by_id[t]["name"]))
+    type_id = st.selectbox("Relationship type", type_ids + [NEW], key="ra_type",
+                           format_func=lambda t: "➕ New relationship type…" if t == NEW else
+                           f"{type_by_id[t]['group_name'] or 'General'} › {type_by_id[t]['name']}" + ("" if type_by_id[t]["directed"] else " (undirected)")
                            + (f" — {type_by_id[t]['description']}" if type_by_id[t]["description"] else ""))
-    if src and tgt:
+    new_type = None
+    if type_id == NEW:
+        n1, n2, n3 = st.columns([1.3, 1, 0.8])
+        new_type = (n1.text_input("Type name", key="ra_newtype_name", placeholder="e.g. spouse_of, works_for"),
+                    n2.text_input("Group", value="General", key="ra_newtype_group"),
+                    n3.checkbox("Directed", value=True, key="ra_newtype_dir"))
+    if src and tgt and type_id != NEW:
         names = {r["entity_id"]: r["canonical_name"] for r in rows}
         arrow = "→" if type_by_id[type_id]["directed"] else "↔"
         st.markdown(f"**{html.escape(names[src])}** {arrow} *{html.escape(type_by_id[type_id]['name'])}* {arrow} **{html.escape(names[tgt])}**")
@@ -95,6 +108,9 @@ def _render_add(rows, types, documents):
         else:
             try:
                 with db.get_connection() as conn:
+                    if type_id == NEW:
+                        from database import taxonomy_packs
+                        type_id = taxonomy_packs.create_relationship_type(conn, profile_id_for(conn, src), new_type[0], new_type[1], new_type[2])
                     rid = ops.create_relationship(conn, src, tgt, type_id, desc.strip(), doc_id=doc_opts[doc_label],
                                                   assessment=assessment, evidence_passage_id=evidence_pid)
                 st.success(f"Saved {rid}.")

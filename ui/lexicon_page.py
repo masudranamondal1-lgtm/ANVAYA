@@ -10,7 +10,7 @@ from database import db, lexicon
 from modules import lexicon_text, lexicon_wikidata
 from modules.bengali_nlp.categories import category_for
 
-TEXT_CLASS_TO_CATEGORY = {"bird": "Bird", "fish": "Fish", "insect": "Insect", "snake": "Reptile", "plant": "Plant", "animal": "Animal"}
+TEXT_CLASS_TO_CATEGORY = {"bird": "Bird", "fish": "Fish", "insect": "Insect", "snake": "Reptile / amphibian", "plant": "Plant", "animal": "Animal"}
 
 
 def _category_choice(label, categories, wanted, parent_name, key, profile_id):
@@ -229,6 +229,27 @@ def _render_import(profile_id, categories):
                 with db.get_connection() as conn:
                     added, skipped = lexicon.add_entries(conn, profile_id, by_name[cat], rows, "import", f"File {up.name}")
                 st.success(f"Imported {added}; {skipped} already present or empty.")
+    st.markdown("**Built-in starter lists** — common Bengali words for professions, fruits, trees, flowers, crops, birds, fish, insects, "
+                "mammals, reptiles, boats and vehicles, festivals, money and measures, kinship terms, months and seasons, natural events.")
+    from database import taxonomy_packs
+    lists = taxonomy_packs.STARTER_LISTS
+    chosen = st.multiselect("Lists", list(lists), key="lex_starter_pick", format_func=lambda k: f"{k} ({len(lists[k])} words)")
+    if chosen:
+        st.caption("Each list goes into the category of the same name (created if missing, inside its usual parent). "
+                   "Ambiguous everyday words (মা, হাত, তাল, বেল …) can be disabled afterwards in 📚 Word lists.")
+        if st.button(f"Add {sum(len(lists[k]) for k in chosen)} word(s)", type="primary", key="lex_starter_go"):
+            parents = {n: p for n, p, _ in taxonomy_packs.ENTITY_CATEGORIES}
+            total = 0
+            with db.get_connection() as conn:
+                for k in chosen:
+                    parent = parents.get(k)
+                    parent_id = taxonomy_packs.create_category(conn, profile_id, parent) if parent else None
+                    cat_id = taxonomy_packs.create_category(conn, profile_id, k, parent_id)
+                    added, _ = lexicon.add_entries(conn, profile_id, cat_id, [{"term": w, "group_label": k} for w in lists[k]],
+                                                   "manual", "TextEncode built-in starter list")
+                    total += added
+            st.success(f"Added {total} word(s).")
+            st.rerun()
     st.markdown("**Add words by hand**")
     with st.form("lex_manual"):
         words = st.text_area("Words (one per line; variants after a comma: রুই, রোহিত)")

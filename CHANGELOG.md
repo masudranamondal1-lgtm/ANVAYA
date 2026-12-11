@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased - expanded categories and relationship types
+
+- Taxonomy Manager → 📦 Add from packs (`database/taxonomy_packs.py`): 40 optional entity categories, hierarchical (Profession, Kinship term, Deity, Fruit/Tree/Flower/Crop under Plant, Bird/Fish/Insect/Mammal under Animal, Settlement/Region/Building under Place, Food/Tool/Vehicle under Material object, Festival, Text/book, Time/season, Natural phenomenon …) and 39 relationship types grouped as Kinship, Social, Work & power, Space, Ecology, Economy, Belief, Interpretation (parent_of, spouse_of, sibling_of, friend_of, works_for, has_profession, lives_in, flows_through, grows_in, catches, worships, compared_to …). Ticked items only; names never duplicated; missing parents created.
+- "➕ New category…" (with optional parent) in AI Candidate Review (by word and one by one) and Manual Annotation; categories are shown as "Parent › Child".
+- "➕ New relationship type…" while adding a relationship.
+- Lexicon: built-in starter word lists (professions, fruits, trees, flowers, crops, birds, fish, insects, mammals, reptiles, boats/vehicles, festivals, money/measures, kinship, months/seasons, natural events) into the matching categories.
+
+
 ## Unreleased - Place data from Wikidata
 
 - Entity Catalogue → 🌍 Place data (`ui/place_data_tab.py`, `modules/place_data.py`): place and river entities (including sub-categories) are matched to Wikidata (Bengali then English search; candidates with coordinates in South Asia first); the researcher confirms each match or types an id.
