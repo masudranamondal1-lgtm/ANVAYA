@@ -8,7 +8,8 @@ import pandas as pd
 import streamlit as st
 
 from database import db, repair as data_repair
-from ui import components, nav, tokens
+from modules import figures
+from ui import charts, components, nav, tokens
 from utils import i18n
 
 
@@ -35,21 +36,44 @@ def _review_counts(conn):
     return {r[0]: r[1] for r in rows}
 
 
-def _category_chart(rows, theme_name):
+def _by_document_category(conn):
+    return [dict(r) for r in conn.execute("""
+        SELECT d.doc_id, d.title, COALESCE(c.name, '—') AS category, COUNT(*) AS mentions
+        FROM mentions m JOIN entities e ON e.entity_id = m.entity_id AND e.deleted_at IS NULL
+        JOIN documents d ON d.doc_id = m.doc_id AND d.deleted_at IS NULL
+        LEFT JOIN entity_categories c ON c.category_id = e.category_id
+        WHERE m.deleted_at IS NULL GROUP BY d.doc_id, c.name ORDER BY d.doc_id""")]
+
+
+def _category_chart(rows) -> figures.Chart:
     t = i18n.t
-    c = tokens.tokens(theme_name)
-    top = rows[:8]
+    top = [dict(r) for r in rows[:8]]
     if len(rows) > 8:
-        top.append({"category": t("dash.chart.other"), "mentions": sum(r["mentions"] for r in rows[8:])})
-    frame = pd.DataFrame(top)
-    frame["colour"] = [tokens.category_colour(r["category"], theme_name) for r in top]
-    frame["category"] = [i18n.category(r["category"]) if r["category"] != t("dash.chart.other") else r["category"] for r in top]
-    return (alt.Chart(frame).mark_bar(cornerRadiusEnd=2, size=16)
-            .encode(y=alt.Y("category:N", sort=None, title=None, axis=alt.Axis(labelLimit=200, labelColor=c["text"], labelFont="Inter, Noto Serif Bengali", labelFontSize=12, labelPadding=8)),
-                    x=alt.X("mentions:Q", title=t("dash.chart.mentions"), axis=alt.Axis(labelColor=c["muted"], titleColor=c["muted"], grid=False)),
-                    color=alt.Color("colour:N", scale=None), tooltip=["category", "mentions"])
-            .properties(height=34 * len(top) + 10)
-            .configure_view(strokeWidth=0).configure(background="transparent"))
+        top.append({"category": "Other", "mentions": sum(r["mentions"] for r in rows[8:])})
+    data = [{"category": i18n.category(r["category"]), "key": r["category"], "mentions": r["mentions"]} for r in top]
+    return figures.Chart("barh", data, x="mentions", y="category", colour_field="key", by_category=True,
+                         colours=charts.category_colours([r["key"] for r in data]), labels=charts.category_labels([r["key"] for r in data]),
+                         title=t("dash.chart.title"), x_title=t("dash.chart.mentions"), y_title="",
+                         note=t("chart.note", scope=t("scope.active")))
+
+
+def _document_chart(rows) -> figures.Chart | None:
+    t = i18n.t
+    if len({r["doc_id"] for r in rows}) < 1:
+        return None
+    totals = {}
+    for r in rows:
+        totals[r["category"]] = totals.get(r["category"], 0) + r["mentions"]
+    keep = sorted(totals, key=lambda k: -totals[k])[:7]
+    data = []
+    for r in rows:
+        key = r["category"] if r["category"] in keep else "Other"
+        data.append({"document": f"{r['doc_id']} · {r['title']}"[:48], "key": key, "category": i18n.category(key), "mentions": r["mentions"]})
+    keys = list(dict.fromkeys([k for k in keep] + (["Other"] if any(d["key"] == "Other" for d in data) else [])))
+    return figures.Chart("stacked_barh", data, x="mentions", y="document", colour_field="key", by_category=True,
+                         colours=charts.category_colours(keys), labels=charts.category_labels(keys),
+                         title=t("dash.chart.by_doc"), x_title=t("dash.chart.mentions"), y_title="",
+                         note=t("chart.note", scope=t("scope.active")))
 
 
 def render() -> None:
@@ -60,6 +84,7 @@ def render() -> None:
         stats = db.database_stats(conn)
         docs = _documents(conn)
         by_cat = _by_category(conn)
+        by_doc = _by_document_category(conn)
         review = _review_counts(conn)
         health = data_repair.plan(conn)
 
@@ -90,7 +115,10 @@ def render() -> None:
                 nav.switch("reader")
         if by_cat:
             st.subheader(t("dash.chart.title"))
-            st.altair_chart(_category_chart(by_cat, theme_name), width="stretch")
+            charts.show(_category_chart(by_cat), "dash_categories", file_name="anvaya_mentions_by_category")
+        if by_doc and len({r["doc_id"] for r in by_doc}) > 1:
+            st.subheader(t("dash.chart.by_doc"))
+            charts.show(_document_chart(by_doc), "dash_documents", file_name="anvaya_mentions_by_document")
 
     with right:
         st.subheader(t("dash.waiting"))

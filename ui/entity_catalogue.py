@@ -9,6 +9,8 @@ import streamlit as st
 from database import db, entity_ops as ops
 from modules.bengali_nlp import variants
 from ui import bengali_text, tokens
+from modules import figures
+from ui import charts
 from utils import i18n
 
 PAGE_SIZE = 20
@@ -171,9 +173,14 @@ def render_catalogue(profile_id: int, categories, documents, profile_tab_label: 
         st.caption(t("ent.select_hint"))
         d1, d2 = st.columns([1, 1])
         with d1.popover(t("ent.chart"), width="stretch"):
-            top = frame[frame[cols["mentions"]] > 0].head(25)
-            if not top.empty:
-                st.bar_chart(top.set_index(cols["name"])[cols["mentions"]], horizontal=True)
+            ranked = sorted((r for r in rows if r["mentions"]), key=lambda r: -r["mentions"])[:25]
+            keys = list(dict.fromkeys(r["category_name"] for r in ranked))
+            charts.show(figures.Chart("barh", [{"entity": r["canonical_name"], "key": r["category_name"], "mentions": r["mentions"],
+                                                 "category": i18n.category(r["category_name"])} for r in ranked],
+                                      x="mentions", y="entity", colour_field="key", by_category=True,
+                                      colours=charts.category_colours(keys), labels=charts.category_labels(keys),
+                                      title=t("ent.chart.title", count=i18n.num(len(ranked))), x_title=t("ent.col.mentions"), y_title=""),
+                        "cat_top", file_name="anvaya_most_mentioned_entities")
         d2.download_button(t("ent.csv"), frame.to_csv(index=False).encode("utf-8-sig"), "entity_frequency.csv", "text/csv",
                            key="cat_csv", width="stretch")
     selected_rows = list(getattr(getattr(picked, "selection", None), "rows", []) or [])
@@ -189,6 +196,32 @@ def render_catalogue(profile_id: int, categories, documents, profile_tab_label: 
 
 
 # ------------------------------------------------------------------ profile tab
+def appearance_rows(conn, entity_id: str) -> list[dict]:
+    """Each mention of an entity as a position (0–100 %) through its document."""
+    rows = conn.execute("""SELECT d.doc_id, d.title, p.sequence,
+                                  (SELECT MAX(sequence) FROM passages p2 WHERE p2.doc_id = d.doc_id) AS last
+                           FROM mentions m JOIN passages p ON p.passage_id = m.passage_id
+                           JOIN documents d ON d.doc_id = m.doc_id AND d.deleted_at IS NULL
+                           WHERE m.entity_id = ? AND m.deleted_at IS NULL ORDER BY d.doc_id, p.sequence""", (entity_id,)).fetchall()
+    return [{"document": f"{r['doc_id']} · {r['title']}"[:48], "position": round(100 * r["sequence"] / max(r["last"] or 1, 1), 1)}
+            for r in rows]
+
+
+def _where_it_appears(eid: str, e: dict) -> None:
+    t = i18n.t
+    with db.get_connection() as conn:
+        data = appearance_rows(conn, eid)
+    if not data:
+        return
+    with st.expander(t("ent.where.title"), expanded=True):
+        charts.show(figures.Chart("strip", data, x="position", y="document", x_max=100,
+                                  colour=tokens.category_colour(e["category_name"], "Warm Ivory"),
+                                  title=t("ent.where.chart", name=e["canonical_name"]),
+                                  subtitle=f"{i18n.category(e['category_name'])} · {t('ent.panel.counts', mentions=i18n.num(e['mentions']), docs=i18n.num(e['documents']))}",
+                                  x_title=t("ta.chart.percent"), y_title=""),
+                    f"ent_where_{eid}", file_name=f"anvaya_{eid}_where_it_appears")
+
+
 def render_profile(profile_id: int, categories) -> None:
     category_options = {c["name"]: c["category_id"] for c in categories}
     with db.get_connection() as conn:
@@ -224,6 +257,7 @@ def render_profile(profile_id: int, categories) -> None:
     m2.metric(i18n.t("ent.col.documents"), e["documents"])
     m3.metric(i18n.t("ent.profile.forms"), len(e["variants"]))
     m4.metric(i18n.t("dash.metric.relationships"), len(rels))
+    _where_it_appears(eid, e)
 
     left, right = st.columns([1.2, 1])
     with left:

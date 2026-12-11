@@ -13,5 +13,10 @@ packages on npm.
 | Inter | Interface | inter-latin-400, -500, -600 | The Inter Project Authors |
 | IBM Plex Mono | Identifiers, code | ibm-plex-mono-latin-400 | IBM Corp. |
 
-All are licensed under the SIL Open Font License 1.1 (OFL.txt). The fonts are
-not sold or modified here; the licence travels with them.
+| ANVAYA Chart | Text in chart, map and network images (PNG/JPEG) | anvaya-chart-400.ttf, anvaya-chart-600.ttf | Merged from Inter (Latin) and Noto Serif Bengali (Bengali) |
+
+All are licensed under the SIL Open Font License 1.1 (OFL.txt). The interface
+fonts are not modified. ANVAYA Chart is a merge of two of them into one file per
+weight, because the image renderer uses one font per run of text; it is renamed
+as the licence requires, keeps the same licence, and is rebuilt with
+`python tools/make_chart_font.py`.

@@ -8,3 +8,4 @@ pypdf>=4.0.0
 regex>=2024.5.15
 streamlit-agraph>=0.0.45
 requests>=2.31
+matplotlib>=3.11

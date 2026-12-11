@@ -20,7 +20,7 @@ import pydeck as pdk
 from database import db
 from modules import parser, exporter, ai_recognizer, text_analysis, wikidata_lookup
 from modules.bengali_nlp import span_editor
-from ui import theme, components, decorations, settings_page, help_page, dashboard_page, reader_page, nav, spatial_view, network_view, export_page, entity_catalogue, relationship_manager, review_queue, lexicon_page, place_data_tab
+from ui import theme, components, decorations, settings_page, help_page, dashboard_page, reader_page, nav, spatial_view, network_view, export_page, text_analysis_page, entity_catalogue, relationship_manager, review_queue, lexicon_page, place_data_tab
 from database import entity_ops, repair as data_repair, lexicon as lexicon_store
 from utils import app_settings, i18n, version as app_version
 from ui import bengali_text, tokens
@@ -379,51 +379,11 @@ def page_reader() -> None:
 
 def page_text_analysis() -> None:
     components.page_header("text_analysis")
-    scoped_docs, scope_id = _project_document_scope("text_analysis")
+    scoped_docs, _ = _project_document_scope("text_analysis")
     if not scoped_docs:
-        st.info("The selected scope contains no active documents.")
+        st.info(i18n.t("spatial.no_docs"))
         return
-    texts = []
-    with db.get_connection() as conn:
-        for document in scoped_docs:
-            row = db.get_document(conn, document["doc_id"])
-            if row:
-                texts.append(row["source_text"] or "")
-    full_text = "\n\n".join(texts)
-    if not full_text.strip():
-        st.info("The selected scope contains no text.")
-        return
-    st.caption(f"Analysing {len(scoped_docs)} document(s).")
-    stats_tab, freq_tab, ngram_tab, kwic_tab = st.tabs(["Overview", "Word Frequency", "N-Grams", "Concordance (KWIC)"])
-    with stats_tab:
-        stats = cached_stats(full_text)
-        components.metric_row([{"label": str(k).replace("_", " ").title(), "value": v} for k, v in stats.items()])
-    with freq_tab:
-        limit = st.slider("Top terms", 10, 200, 50, 10, key="scoped_freq_limit")
-        hide_fw = st.toggle("Hide function words and verb forms (না, করে, আর, বলল …)", value=True, key="scoped_freq_hide")
-        values = cached_frequency(full_text, limit, hide_fw)
-        if values:
-            st.dataframe(pd.DataFrame(values, columns=["Term", "Frequency"]), hide_index=True, width="stretch")
-        else:
-            st.info("No frequency results.")
-    with ngram_tab:
-        n = st.radio("N-gram size", [2, 3, 4], horizontal=True, key="scoped_ngram_size")
-        hide_ng = st.toggle("Skip n-grams that begin or end with a function word or verb", value=True, key="scoped_ngram_hide")
-        values = cached_ngrams(full_text, n, 50, hide_ng)
-        if values:
-            st.dataframe(pd.DataFrame(values, columns=["N-gram", "Frequency"]), hide_index=True, width="stretch")
-        else:
-            st.info("No n-gram results.")
-    with kwic_tab:
-        query = st.text_input("Search term", key="scoped_kwic_query")
-        if query.strip():
-            values = text_analysis.get_kwic(full_text, query.strip())
-            if values:
-                frame = pd.DataFrame(values)
-                cols = [c for c in ["left", "match", "right"] if c in frame.columns]
-                st.dataframe(frame[cols], hide_index=True, width="stretch")
-            else:
-                st.info("No matching contexts found.")
+    text_analysis_page.render(scoped_docs, cached_stats, cached_frequency, cached_ngrams)
 
 def page_network_analysis() -> None:
     components.page_header("network")

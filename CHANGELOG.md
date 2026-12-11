@@ -1,5 +1,17 @@
 # Changelog
 
+## Stage 5c — Charts, maps and network images (anvaya-visuals)
+
+- Every chart can be downloaded as PNG or JPEG (200 dpi, white background, title, subtitle and source line). Images are drawn only when a button is clicked.
+- Images use "ANVAYA Chart", a merge of Inter and Noto Serif Bengali built by `tools/make_chart_font.py` (OFL), and matplotlib 3.11 or later, which shapes Bengali (conjuncts, vowel signs, spaces) correctly. The Vega image converter was tested and rejected: it drops the width of া and ী and the spaces between Bengali words.
+- Dashboard: mentions by category; mentions by document and category (when there is more than one annotated document).
+- Text Analysis, rebuilt and bilingual: words per document; the most frequent words; the most frequent n-grams (tables kept under each chart); where a searched term occurs in each document; a new tab "Entities through the text" with where the most mentioned entities occur from beginning to end of a document, and categories through the text in equal parts.
+- Entity Catalogue: the most mentioned entities chart can be saved; each entity profile shows where the entity appears in each document.
+- Spatial Analysis: base map choice (plain, detailed, no labels, none); points sized by mentions; a printable map image with lines, areas, points, names, degree ticks, scale bar, north arrow and legend (no online base map); the most mentioned places.
+- Network Analysis: a network image (seeded layout, so the same network gives the same picture; overlapping names are left out and counted in the footer); the most connected entities.
+- requirements.txt: matplotlib>=3.11. Without matplotlib the app works and says how to install it where the image buttons would be.
+- Tests: `tests/test_figures.py`.
+
 ## Stage 5b — Network Analysis and Export (anvaya-network)
 
 - Network Analysis has two networks: "Mentioned together" (entities in the same passage, line thickness = number of shared passages, built from your annotations) and "Recorded relationships" (typed, with direction). With fewer than five recorded relationships the page opens on "Mentioned together".

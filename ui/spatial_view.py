@@ -10,7 +10,8 @@ import streamlit as st
 
 from database import db
 from modules import spatial
-from ui import components, tokens
+from modules import figures
+from ui import charts, components, tokens
 from utils import i18n
 
 
@@ -42,6 +43,7 @@ def place_rows(conn, profile_id: int, doc_ids: list[str]) -> list[dict]:
 
 
 def _layers(rows, theme_name, show):
+    top = max([r["mentions"] for r in rows] + [1])
     points, lines, areas = [], [], []
     for r in rows:
         colour = tokens.category_colour(r["category_name"], theme_name)
@@ -59,7 +61,8 @@ def _layers(rows, theme_name, show):
             parts = [geom["coordinates"]] if geom["type"] == "Polygon" else geom["coordinates"]
             areas += [{**info, "polygon": p, "fill": _rgb(colour, 70), "line": _rgb(colour)} for p in parts]
         if r["has_point"] and show["points"] and not (geom and r["kind"] != "Point"):
-            points.append({**info, "lon": r["longitude"], "lat": r["latitude"], "color": _rgb(colour)})
+            points.append({**info, "lon": r["longitude"], "lat": r["latitude"], "color": _rgb(colour), "mentions": r["mentions"],
+                           "radius": 120 + 900 * (r["mentions"] / top) ** 0.5})
     layers = []
     if areas:
         layers.append(pdk.Layer("PolygonLayer", id="areas", data=areas, get_polygon="polygon", get_fill_color="fill", get_line_color="line",
@@ -69,7 +72,7 @@ def _layers(rows, theme_name, show):
                                 pickable=True, auto_highlight=True))
     if points:
         layers.append(pdk.Layer("ScatterplotLayer", id="points", data=points, get_position=["lon", "lat"], get_fill_color="color",
-                                get_radius=150, radius_min_pixels=5, radius_max_pixels=14, stroked=True, get_line_color=[255, 255, 255],
+                                get_radius="radius", radius_min_pixels=4, radius_max_pixels=18, stroked=True, get_line_color=[255, 255, 255],
                                 line_width_min_pixels=1, pickable=True, auto_highlight=True))
     return layers, points, lines, areas
 
@@ -132,6 +135,30 @@ def _fetch(rows, label_key):
                                           nothing=i18n.num(counts["nothing"]), errors=i18n.num(counts["error"]))
 
 
+def _map_image(rows, show, fmt):
+    feats, used = [], {}
+    for r in rows:
+        geom = None
+        if r["geometry_json"]:
+            try:
+                geom = json.loads(r["geometry_json"])
+            except (ValueError, TypeError):
+                geom = None
+        kind = (geom or {}).get("type", "")
+        if geom and (("Line" in kind and not show["lines"]) or ("Polygon" in kind and not show["areas"])):
+            geom = None
+        if geom is None and r["has_point"] and show["points"]:
+            geom = {"type": "Point", "coordinates": [r["longitude"], r["latitude"]]}
+        if geom is None:
+            continue
+        colour = tokens.category_colour(r["category_name"], "Warm Ivory")
+        used[i18n.category(r["category_name"])] = colour
+        feats.append({"name": r["canonical_name"], "colour": colour, "mentions": r["mentions"], "geometry": geom})
+    t = i18n.t
+    return figures.map_image(feats, title=t("spatial.image.title"), subtitle=t("spatial.image.sub", count=i18n.num(len(feats))),
+                             legend_labels=used, fmt=fmt)
+
+
 def render(scoped_docs: list, profile_id: int) -> None:
     t = i18n.t
     theme_name = st.session_state.get("theme_mode")
@@ -164,8 +191,11 @@ def render(scoped_docs: list, profile_id: int) -> None:
                 st.info(t("spatial.nothing_drawn"))
             else:
                 dark = tokens.tokens(theme_name)["base"] == "dark"
+                styles = {"plain": pdk.map_styles.CARTO_DARK if dark else pdk.map_styles.CARTO_LIGHT,
+                          "detailed": pdk.map_styles.CARTO_ROAD, "quiet": pdk.map_styles.CARTO_DARK_NO_LABELS if dark else pdk.map_styles.CARTO_LIGHT_NO_LABELS,
+                          "none": None}
                 deck = pdk.Deck(layers=layers, initial_view_state=_view(points, lines, areas),
-                                map_style=pdk.map_styles.CARTO_DARK if dark else pdk.map_styles.CARTO_LIGHT,
+                                map_style=styles[st.session_state.get("sp_base", "plain")],
                                 tooltip={"html": "<b>{name}</b><br/>{category}",
                                          "style": {"fontFamily": "Noto Serif Bengali, Inter, sans-serif"}})
                 event = st.pydeck_chart(deck, height=560, on_select="rerun", selection_mode="single-object", key="sp_deck")
@@ -179,7 +209,12 @@ def render(scoped_docs: list, profile_id: int) -> None:
                     picked = None
                 if picked:
                     st.session_state["sp_selected"] = picked
+            st.segmented_control(t("spatial.base"), ["plain", "detailed", "quiet", "none"], key="sp_base", default="plain",
+                                 format_func=lambda k: t(f"spatial.base.{k}"), required=True)
             st.caption(t("spatial.legend"))
+            if layers:
+                charts.downloads(lambda fmt: _map_image(shown, show, fmt), "anvaya_map", "sp_map")
+                st.caption(t("spatial.image.note"))
         with right:
             sel = next((r for r in rows if r["entity_id"] == st.session_state.get("sp_selected")), None)
             if sel:
@@ -189,6 +224,17 @@ def render(scoped_docs: list, profile_id: int) -> None:
             legend = "".join(f"<div><span class='anv-dot' style='background:{tokens.category_colour(c, theme_name)}'></span> "
                              f"{html.escape(i18n.category(c))}</div>" for c in cats)
             st.markdown(f"<div class='anv-meta' style='margin-top:1rem;line-height:1.9'>{legend}</div>", unsafe_allow_html=True)
+
+        ranked = sorted(shown, key=lambda r: -r["mentions"])[:25]
+        if ranked:
+            keys = list(dict.fromkeys(r["category_name"] for r in ranked))
+            charts.show(figures.Chart("barh", [{"place": r["canonical_name"], "key": r["category_name"], "mentions": r["mentions"],
+                                                 "category": i18n.category(r["category_name"])} for r in ranked],
+                                      x="mentions", y="place", colour_field="key", by_category=True,
+                                      colours=charts.category_colours(keys), labels=charts.category_labels(keys),
+                                      title=t("spatial.chart.top", count=i18n.num(len(ranked))), x_title=t("ent.col.mentions"), y_title="",
+                                      note=t("chart.note", scope=t("page.spatial.title"))),
+                        "sp_top", file_name="anvaya_most_mentioned_places", heading=t("spatial.chart.top", count=i18n.num(len(ranked))))
 
     with data_tab:
         st.caption(t("spatial.places.note"))

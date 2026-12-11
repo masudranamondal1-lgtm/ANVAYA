@@ -7,8 +7,8 @@ import pandas as pd
 import streamlit as st
 
 from database import db
-from modules import network
-from ui import components, tokens
+from modules import figures, network
+from ui import charts, components, tokens
 from utils import i18n
 
 
@@ -146,11 +146,31 @@ def render(scoped_docs: list) -> None:
     shown_cats = sorted({v.get("category_name") or "" for v in nodes.values()} - {""})
     st.markdown(f"<div class='anv-chips' style='margin:.4rem 0 .2rem'>{_legend(shown_cats, theme_name)}</div>", unsafe_allow_html=True)
     st.caption(t("network.how"))
+    image_colours = {k: tokens.category_colour(v.get("category_name"), "Warm Ivory") for k, v in nodes.items()}
+    legend = {i18n.category(c): tokens.category_colour(c, "Warm Ivory") for c in shown_cats}
+    focus_name = nodes_all[focus]["canonical_name"] if focus in nodes_all else None
+    charts.downloads(lambda fmt: figures.network_image(
+        nodes, edges, colours=image_colours, mode=mode, legend_labels=legend,
+        title=t("network.image.title." + mode) + (f" — {focus_name}" if focus_name else ""),
+        subtitle=t("network.image.sub", nodes=i18n.num(len(nodes)), edges=i18n.num(len(edges))),
+        note=t("chart.note", scope=t("page.network.title")), hidden_note=t("network.image.hidden"), fmt=fmt), f"anvaya_network_{mode}", "net_img")
     selected = st.session_state.get("net_selected") or focus
     if selected in nodes_all:
         _details(selected, nodes_all, edges_all if not chosen else edges, mode)
     else:
         st.markdown(f"<div class='anv-muted' style='padding:.6rem 0'>{html.escape(t('network.pick'))}</div>", unsafe_allow_html=True)
+
+    strength = network.degree(nodes, edges, weighted=(mode == "together"))
+    ranked = sorted(nodes, key=lambda k: (-strength[k], nodes[k]["canonical_name"]))[:20]
+    keys = list(dict.fromkeys(nodes[k].get("category_name") or "Other" for k in ranked))
+    measure = t("network.col.together") if mode == "together" else t("network.links_count")
+    charts.show(figures.Chart("barh", [{"entity": nodes[k]["canonical_name"], "key": nodes[k].get("category_name") or "Other",
+                                         "category": i18n.category(nodes[k].get("category_name")), "links": strength[k]} for k in ranked],
+                              x="links", y="entity", colour_field="key", by_category=True,
+                              colours=charts.category_colours(keys), labels=charts.category_labels(keys),
+                              title=t("network.chart.top", count=i18n.num(len(ranked))), subtitle=t("network.chart.top.sub." + mode),
+                              x_title=measure, y_title="", note=t("chart.note", scope=t("page.network.title"))),
+                "net_top", file_name=f"anvaya_most_connected_{mode}", heading=t("network.chart.top", count=i18n.num(len(ranked))))
 
     with st.expander(t("network.table")):
         names = {k: v["canonical_name"] for k, v in nodes.items()}
