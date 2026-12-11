@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0 (in progress) - stage 4a: Reader and Dashboard
+
+- Reader (`ui/reader_page.py`, `ui/reader_view.py`): a centred book page with paragraph numbers in the margin (Bengali digits in the Bengali interface) for citation; passage IDs on hover. Select any word or phrase and press Annotate to link it to an existing entity or create one; by default the word is marked without its case ending (নীলকুঠির → নীলকুঠি), with the whole selection or single words as alternatives. The selection is checked against the stored passage before saving (an ambiguous mismatch is refused, never guessed). Copying text works as usual.
+- Reader highlights: ochre with a small category-coloured dot; a hover card shows the entity, its category and how often it is mentioned; highlights can be switched off or limited to chosen categories. Reading settings (font size, line spacing, width) in a pop-over, saved between sessions; distraction-free reading hides the sidebar and headers.
+- Dashboard (Research Overview, `ui/dashboard_page.py`): five summary figures; recent documents with passages, mentions and suggestions still to review (select a row to open it in the Reader); mentions by category in the category colours; work waiting with a review progress bar and a link to Candidate Review; data health and repair; database backup in a fold-out. The decorative drawing and the database path are gone.
+- The sidebar shows the document you just opened (it is now drawn after the page).
+- Help and About no longer lists file locations.
+
 ## 1.0.0 (in progress) - stage 3: shell and language system
 
 - English / বাংলা switch in Settings (English is the default). All interface text now comes from `locales/en.json` and `locales/bn.json` by stable keys, with the approved glossary in `locales/terminology.json` (Entity = উপাদান, Candidate = সম্ভাব্য উপাদান, Review = পর্যালোচনা, Reject = নাকচ, Export = রপ্তানি …). `utils/i18n.py` gives `t()`, `term()` (the other language in brackets on first use, can be switched off) and `num()` (Bengali digits in Bengali prose). Data is never translated. In this stage Bengali covers the menu, every page heading, Settings, Help and the trash relationship actions; page contents follow in stages 4 and 5.

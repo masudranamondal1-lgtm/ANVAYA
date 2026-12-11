@@ -20,7 +20,7 @@ import pydeck as pdk
 from database import db
 from modules import parser, exporter, ai_recognizer, text_analysis
 from modules.bengali_nlp import span_editor
-from ui import theme, components, decorations, settings_page, help_page, entity_catalogue, relationship_manager, review_queue, lexicon_page, place_data_tab
+from ui import theme, components, decorations, settings_page, help_page, dashboard_page, reader_page, nav, entity_catalogue, relationship_manager, review_queue, lexicon_page, place_data_tab
 from database import entity_ops, repair as data_repair, lexicon as lexicon_store
 from utils import app_settings, i18n, version as app_version
 from ui import bengali_text, tokens
@@ -188,64 +188,7 @@ def _centroid_from_coords(coords):
 # PAGES
 # =====================================================================
 def page_dashboard() -> None:
-    components.page_header("dashboard")
-    decorations.network_ornament()
-    with db.get_connection() as conn:
-        stats = db.database_stats(conn)
-        documents = db.list_documents(conn)
-        projects = db.get_projects(conn)
-    metrics = [{"label": key.replace("_", " ").title(), "value": value} for key, value in stats.items() if key != "categories"]
-    components.metric_row(metrics)
-    st.divider()
-    left, right = st.columns(2)
-    left.metric("Research Projects", len(projects))
-    right.metric("Active Documents", len(documents))
-    with db.get_connection() as conn:
-        health = data_repair.plan(conn)
-    if data_repair.is_clean(health):
-        st.success("Data health: no wrong links, renamed entities or bulk-rejected names found.")
-    else:
-        with st.container(border=True):
-            st.warning("Data health: review mistakes found")
-            for line in data_repair.describe(health):
-                st.markdown(f"- {line}")
-            st.caption("Nothing is deleted: returned mentions and restored suggestions go back to the AI Candidate Review queue. "
-                       "A database backup is made first.")
-            ok = st.checkbox("Yes, repair these", key="health_repair_ok")
-            if st.button("Repair", type="primary", disabled=not ok, key="health_repair"):
-                try:
-                    backup = db.create_safe_backup()
-                    with db.get_connection() as conn:
-                        done = data_repair.apply(conn, data_repair.plan(conn))
-                    st.session_state["textencode_latest_backup"] = backup
-                    st.success(f"Repaired: {done['renamed']} name(s) restored, {done['returned']} mention(s) returned to review, "
-                               f"{done['restored']} suggestion(s) pending again.")
-                except Exception as exc:
-                    st.error(f"Repair was not completed: {exc}")
-    st.subheader("Document Library")
-    if documents:
-        frame = pd.DataFrame(rows_as_dicts(documents))
-        columns = [c for c in ["doc_id", "title", "language", "author", "passage_count"] if c in frame.columns]
-        st.dataframe(frame[columns], hide_index=True, width="stretch")
-    else:
-        render_empty("No documents have been imported. Start in Documents.")
-    st.caption(f"Database: {DB_FILE}")
-    st.divider()
-    st.subheader("Data Management")
-    st.caption("Create a consistent backup of the research database.")
-    if st.button("Create Safe Database Backup", type="primary", key="create_safe_database_backup"):
-        try:
-            with st.spinner("Creating and verifying database backup..."):
-                backup_file = db.create_safe_backup()
-                st.session_state["textencode_latest_backup"] = backup_file
-                st.success("Database backup created and integrity-checked.")
-        except Exception as exc:
-            st.error(f"Backup failed: {exc}")
-    latest_backup = st.session_state.get("textencode_latest_backup")
-    if latest_backup and Path(latest_backup).is_file():
-        backup_path = Path(latest_backup)
-        st.caption(f"Backup file: {backup_path.name}")
-        st.download_button("Download Database Backup", data=backup_path.read_bytes(), file_name=backup_path.name, mime="application/x-sqlite3", key="download_latest_database_backup")
+    dashboard_page.render()
 
 def page_projects() -> None:
     components.page_header("projects")
@@ -431,50 +374,7 @@ def page_documents() -> None:
                         safe_rerun()
 
 def page_reader() -> None:
-    components.page_header("reader")
-    with db.get_connection() as conn:
-        documents = db.list_documents(conn)
-    if not documents:
-        render_empty("Import a document before opening the reader.")
-        return
-    options = make_document_options(documents)
-    labels = list(options.keys())
-    default_index = 0
-    previous_doc = st.session_state.get("selected_doc")
-    if previous_doc:
-        for index, label in enumerate(labels):
-            if options[label] == previous_doc:
-                default_index = index
-                break
-    selected_label = st.selectbox("Document", labels, index=default_index, key="reader_document")
-    doc_id = options[selected_label]
-    st.session_state.selected_doc = doc_id
-    with db.get_connection() as conn:
-        total_passages = db.count_passages(conn, doc_id)
-        mentions = rows_as_dicts(db.get_mentions_for_document(conn, doc_id))
-    mentions_by_passage = {}
-    for mention in mentions:
-        mentions_by_passage.setdefault(mention["passage_id"], []).append(mention)
-    if total_passages == 0:
-        render_empty("This document contains no parsed passages.")
-        return
-    reader_col, controls_col = st.columns([4, 1])
-    with controls_col:
-        st.markdown("### Reader Settings")
-        page_count = max(1, math.ceil(total_passages / 25))
-        page_number = st.number_input("Page", min_value=1, max_value=page_count, value=1, step=1, key=f"reader_page_{doc_id}")
-        show_highlights = st.toggle("Show annotation highlights", value=True, key=f"reader_highlights_{doc_id}")
-        st.caption(f"{total_passages} passages")
-    with reader_col:
-        start = (int(page_number) - 1) * 25
-        with db.get_connection() as conn:
-            passages = rows_as_dicts(db.get_passages_paginated(conn, doc_id, 25, start))
-        for passage in passages:
-            text = passage["plain_text"] or ""
-            passage_mentions = mentions_by_passage.get(passage["passage_id"], [])
-            rendered = highlight_mentions(text, passage_mentions) if show_highlights else html.escape(text)
-            st.markdown(f"<div class='reader-container'>{rendered}</div>", unsafe_allow_html=True)
-            st.caption(f"{passage['passage_id']} · {passage['passage_type']} · Sequence {passage['sequence']}")
+    reader_page.render()
 
 def page_text_analysis() -> None:
     components.page_header("text_analysis")
@@ -1419,7 +1319,7 @@ def page_taxonomy_manager() -> None:
 # NAVIGATION
 # =====================================================================
 
-def _render_sidebar_context() -> None:
+def _render_sidebar_context(slot) -> None:
     """Current project and the document last opened in the Reader."""
     doc_id = st.session_state.get("selected_doc")
     project_name = doc_label = None
@@ -1433,38 +1333,42 @@ def _render_sidebar_context() -> None:
                 project_name, doc_label = row["project"], f"{row['doc_id']} · {row['title']}"
         except Exception:
             pass
-    components.sidebar_context(project_name, doc_label)
+    with slot:
+        components.sidebar_context(project_name, doc_label)
 
-_render_sidebar_context()
+_CONTEXT_SLOT = st.sidebar.empty()
 t = i18n.t  # module-level shortcut for the navigation labels below
 navigation = st.navigation({
     t("nav.group.workspace"): [
-        st.Page(page_dashboard, title=t("nav.dashboard"), icon=":material/dashboard:", default=True),
-        st.Page(page_projects, title=t("nav.projects"), icon=":material/folder_special:"),
-        st.Page(page_documents, title=t("nav.documents"), icon=":material/folder_open:"),
-        st.Page(page_reader, title=t("nav.reader"), icon=":material/menu_book:"),
+        nav.register("dashboard", st.Page(page_dashboard, title=t("nav.dashboard"), icon=":material/dashboard:", default=True)),
+        nav.register("projects", st.Page(page_projects, title=t("nav.projects"), icon=":material/folder_special:")),
+        nav.register("documents", st.Page(page_documents, title=t("nav.documents"), icon=":material/folder_open:")),
+        nav.register("reader", st.Page(page_reader, title=t("nav.reader"), icon=":material/menu_book:")),
     ],
     t("nav.group.analysis"): [
-        st.Page(page_text_analysis, title=t("nav.text_analysis"), icon=":material/analytics:"),
-        st.Page(page_network_analysis, title=t("nav.network"), icon=":material/hub:"),
-        st.Page(page_spatial_analysis, title=t("nav.spatial"), icon=":material/map:"),
+        nav.register("text_analysis", st.Page(page_text_analysis, title=t("nav.text_analysis"), icon=":material/analytics:")),
+        nav.register("network", st.Page(page_network_analysis, title=t("nav.network"), icon=":material/hub:")),
+        nav.register("spatial", st.Page(page_spatial_analysis, title=t("nav.spatial"), icon=":material/map:")),
     ],
     t("nav.group.annotation"): [
-        st.Page(page_manual_annotation, title=t("nav.manual_annotation"), icon=":material/edit_note:"),
-        st.Page(page_ai_review, title=t("nav.review"), icon=":material/fact_check:"),
-        st.Page(page_entities, title=t("nav.entities"), icon=":material/category:"),
-        st.Page(page_relationships, title=t("nav.relationships"), icon=":material/link:"),
+        nav.register("manual_annotation", st.Page(page_manual_annotation, title=t("nav.manual_annotation"), icon=":material/edit_note:")),
+        nav.register("review", st.Page(page_ai_review, title=t("nav.review"), icon=":material/fact_check:")),
+        nav.register("entities", st.Page(page_entities, title=t("nav.entities"), icon=":material/category:")),
+        nav.register("relationships", st.Page(page_relationships, title=t("nav.relationships"), icon=":material/link:")),
     ],
     t("nav.group.configuration"): [
-        st.Page(page_taxonomy_manager, title=t("nav.taxonomy"), icon=":material/account_tree:"),
-        st.Page(page_lexicon, title=t("nav.lexicon"), icon=":material/dictionary:"),
-        st.Page(page_trash, title=t("nav.trash"), icon=":material/delete:"),
-        st.Page(page_export, title=t("nav.export"), icon=":material/download:"),
-        st.Page(settings_page.render_settings, title=t("nav.settings"), icon=":material/settings:"),
-        st.Page(help_page.render_help, title=t("nav.help"), icon=":material/help:"),
+        nav.register("taxonomy", st.Page(page_taxonomy_manager, title=t("nav.taxonomy"), icon=":material/account_tree:")),
+        nav.register("lexicon", st.Page(page_lexicon, title=t("nav.lexicon"), icon=":material/dictionary:")),
+        nav.register("trash", st.Page(page_trash, title=t("nav.trash"), icon=":material/delete:")),
+        nav.register("export", st.Page(page_export, title=t("nav.export"), icon=":material/download:")),
+        nav.register("settings", st.Page(settings_page.render_settings, title=t("nav.settings"), icon=":material/settings:")),
+        nav.register("help", st.Page(help_page.render_help, title=t("nav.help"), icon=":material/help:")),
     ],
 }, expanded=True)
 if _THEME_NEEDS_RERUN:
     st.switch_page(navigation)  # run again to show the newly chosen theme, on the page that was asked for
-navigation.run()
+try:
+    navigation.run()
+finally:
+    _render_sidebar_context(_CONTEXT_SLOT)  # after the page, so it shows the document just opened
 components.footer(app_version.app_version())

@@ -28,7 +28,7 @@ def sidebar_context(project_name: str | None, document_label: str | None):
     """Current project and document, shown under the logo in the sidebar."""
     doc = html.escape(document_label) if document_label else f"<span class='anv-muted'>{html.escape(i18n.t('sidebar.no_document'))}</span>"
     proj = f"<div class='anv-ctx-value'>{html.escape(project_name)}</div>" if project_name else ""
-    st.sidebar.markdown(
+    st.markdown(
         f"<div class='anv-context'><div class='anv-ctx-label'>{html.escape(i18n.t('sidebar.project'))} · {html.escape(i18n.t('sidebar.document'))}</div>"
         f"{proj}<div class='anv-ctx-value'>{doc}</div></div>", unsafe_allow_html=True)
 

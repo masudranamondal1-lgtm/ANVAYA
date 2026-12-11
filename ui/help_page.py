@@ -6,9 +6,8 @@ import html
 import pandas as pd
 import streamlit as st
 
-from database import db
 from ui import components
-from utils import app_settings, i18n, version
+from utils import i18n, version
 
 
 def render_help():
@@ -20,9 +19,6 @@ def render_help():
     st.write(t("brand.summary"))
     st.write(t("help.about.body"))
     st.caption(f"{t('brand.name')} · {t('brand.description')} · {t('help.version')} {version.app_version()}")
-
-    st.subheader(t("help.data"))
-    st.markdown(f"- **{t('help.data.db')}:** `{db.DB_PATH}`\n- **{t('help.data.settings')}:** `{app_settings.settings_path()}`\n- {t('help.data.backups')}")
 
     st.subheader(t("help.online"))
     st.markdown("\n".join(f"- {t(k)}" for k in ("help.online.never", "help.online.wikidata", "help.online.map", "help.online.fonts")))
