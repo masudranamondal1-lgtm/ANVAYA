@@ -102,7 +102,8 @@ _CATEGORY_KEYWORDS = [
     ("Cultural", ("cultural", "practice", "ritual", "religio", "সাংস্কৃতিক", "আচার")),
     ("Ecological", ("ecolog", "environment", "পরিবেশ")),
     ("Object", ("object", "material", "food", "বস্তু", "খাদ্য")),
-    ("Place", ("place", "location", "village", "town", "city", "district", "region", "hamlet", "স্থান", "গ্রাম", "শহর")),
+    ("Place", ("place", "location", "village", "town", "city", "district", "region", "hamlet", "settlement", "country", "ghat",
+               "route", "road", "landform", "landscape", "building", "built structure", "forest", "jungle", "স্থান", "গ্রাম", "শহর", "ঘাট", "বন")),
 ]
 
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## Stage 5a — Spatial Analysis (anvaya-spatial)
+
+- Spatial Analysis now lists only places and rivers (and their sub-categories) mentioned in the chosen scope. People and other entities are never drawn.
+- Each place is drawn as a point, a line or an area. Rivers, roads and canals default to lines; settlements, regions, forests and lakes to areas; everything else to points. For the plain Place category the ending of the name decides (…নদী, …খাল, …রোড a line; …পাড়া, …পুর, …গ্রাম, …গঞ্জ an area). The researcher can change any of these in the Places and shapes table; the choices are kept in `anvaya_spatial_kinds.json` beside the database (no schema change).
+- "Fetch spatial data" (only when the researcher clicks it, for ticked places): points from Wikidata (P625) for places with an accepted Wikidata link; lines and areas from OpenStreetMap via Nominatim, using the OSM relation Wikidata records or else the name, limited to India and Bangladesh, one request a second. Only the identifier or name is sent. Existing coordinates are never overwritten; long shapes are thinned to about 1,500 vertices.
+- Map: category colours, toggles for points, lines and areas, a category filter, light or dark base map following the theme, hover names, and a details panel for the clicked place showing what is mentioned in the same passages.
+- The manual coordinates form is kept, under "Enter or correct coordinates by hand", and translated.
+- All Spatial labels are bilingual. Tests: `tests/test_spatial.py` (network mocked).
+
 ## 1.0.0 (in progress) - Candidate Review: table view by default
 
 - New default view, "All words (table)": every pending word in one table with its count, an example in context, what it would link to and any agreeing Wikidata match. Choose a decision (Accept, Reject, Never suggest) for as many words as you like, edit the text to link (for example drop a case ending), the entity name or the category in place, and press Apply once. A name that matches an existing entity or one of its other names links to it; otherwise a new entity is created. Text that is not part of the word is refused and the word stays pending.

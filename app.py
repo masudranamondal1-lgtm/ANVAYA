@@ -20,7 +20,7 @@ import pydeck as pdk
 from database import db
 from modules import parser, exporter, ai_recognizer, text_analysis, wikidata_lookup
 from modules.bengali_nlp import span_editor
-from ui import theme, components, decorations, settings_page, help_page, dashboard_page, reader_page, nav, entity_catalogue, relationship_manager, review_queue, lexicon_page, place_data_tab
+from ui import theme, components, decorations, settings_page, help_page, dashboard_page, reader_page, nav, spatial_view, entity_catalogue, relationship_manager, review_queue, lexicon_page, place_data_tab
 from database import entity_ops, repair as data_repair, lexicon as lexicon_store
 from utils import app_settings, i18n, version as app_version
 from ui import bengali_text, tokens
@@ -456,90 +456,14 @@ def page_spatial_analysis() -> None:
     components.page_header("spatial")
     scoped_docs, _ = _project_document_scope("spatial")
     if not scoped_docs:
-        st.info("No documents in this scope.")
+        st.info(i18n.t("spatial.no_docs"))
         return
-    doc_ids = [d["doc_id"] for d in scoped_docs]
-    ph = ", ".join("?" for _ in doc_ids)
     with db.get_connection() as conn:
         profile = get_active_profile(conn)
-        if not profile:
-            st.warning("Select a taxonomy profile.")
-            return
-        entities = conn.execute(f"SELECT DISTINCT e.entity_id, e.canonical_name, e.latitude, e.longitude, e.geometry_type, e.geometry_json, c.name AS category_name FROM entities e JOIN entity_categories c ON c.category_id = e.category_id LEFT JOIN mentions m ON m.entity_id = e.entity_id AND m.deleted_at IS NULL WHERE e.profile_id = ? AND e.deleted_at IS NULL AND (e.doc_id IN ({ph}) OR m.doc_id IN ({ph})) ORDER BY e.canonical_name", [profile["profile_id"]] + doc_ids + doc_ids).fetchall()
-    rows = [dict(e) for e in entities]
-    point_rows = [r for r in rows if r["latitude"] is not None and r["longitude"] is not None]
-    line_data, poly_data = [], []
-    for r in rows:
-        if not r["geometry_json"]:
-            continue
-        try:
-            g = json.loads(r["geometry_json"])
-        except (json.JSONDecodeError, TypeError):
-            continue
-        if g["type"] in ("LineString",):
-            line_data.append({"path": g["coordinates"], "name": r["canonical_name"]})
-        elif g["type"] in ("MultiLineString",):
-            for seg in g["coordinates"]:
-                line_data.append({"path": seg, "name": r["canonical_name"]})
-        elif g["type"] == "Polygon":
-            poly_data.append({"polygon": g["coordinates"], "name": r["canonical_name"]})
-        elif g["type"] == "MultiPolygon":
-            for poly in g["coordinates"]:
-                poly_data.append({"polygon": poly, "name": r["canonical_name"]})
-    layers = []
-    if point_rows:
-        layers.append(pdk.Layer("ScatterplotLayer", data=point_rows, get_position=["longitude", "latitude"], get_radius=120, get_color=[36, 76, 86], pickable=True))
-    if line_data:
-        layers.append(pdk.Layer("PathLayer", data=line_data, get_path="path", get_color=[167, 137, 91], width_min_pixels=3))
-    if poly_data:
-        layers.append(pdk.Layer("PolygonLayer", data=poly_data, get_polygon="polygon", filled=True, get_fill_color=[36, 76, 86, 120], getLineColor=[229, 226, 219]))
-    if layers:
-        st.pydeck_chart(pdk.Deck(layers=layers, initial_view_state=pdk.ViewState(latitude=22.98, longitude=87.7, zoom=7, pitch=40)))
-    elif point_rows:
-        st.map(pd.DataFrame([{"lat": r["latitude"], "lon": r["longitude"]} for r in point_rows]), latitude="lat", longitude="lon")
-    else:
-        st.info("No georeferenced entities in this scope.")
-    st.divider()
-    with st.expander("🗺️ Add or edit entity coordinates & provenance", expanded=True):
-        if not rows:
-            st.info("No entities in scope.")
-            return
-        opts = {f"{e['entity_id']} — {e['canonical_name']}": e for e in rows}
-        sel = st.selectbox("Entity", list(opts), key="spatial_entity")
-        entity = opts[sel]
-        with db.get_connection() as conn:
-            ext_ids = conn.execute("SELECT ea.provider_name, ei.external_identifier, ei.external_uri FROM entity_identifiers ei JOIN external_authorities ea ON ei.authority_id = ea.authority_id WHERE ei.entity_id = ? AND ei.match_status = 'accepted'", (entity["entity_id"],)).fetchall()
-        if ext_ids:
-            st.markdown("**Accepted External Identifiers:**")
-            for ext in ext_ids:
-                st.markdown(f"- **{ext['provider_name']}**: [{ext['external_identifier']}]({ext['external_uri']})")
-            st.caption("💡 Tip: Click the link above to verify coordinates on the authority site before saving.")
-        else:
-            st.info("No accepted external identifiers for this entity.")
-        with st.form("spatial_coordinate_form"):
-            lat = st.number_input("Latitude", value=float(entity["latitude"] or 0.0), min_value=-90.0, max_value=90.0, format="%.6f")
-            lon = st.number_input("Longitude", value=float(entity["longitude"] or 0.0), min_value=-180.0, max_value=180.0, format="%.6f")
-            coord_source_options = ["researcher", "authority-adopted", "historical-estimate"]
-            current_source = entity.get("coordinate_source") or "researcher"
-            source_idx = coord_source_options.index(current_source) if current_source in coord_source_options else 0
-            coord_source = st.selectbox("Coordinate Provenance", coord_source_options, index=source_idx)
-            status_options = ["Certain", "Uncertain", "Approximate", "Historical"]
-            current_status = entity.get("location_status") or "Uncertain"
-            status_idx = status_options.index(current_status) if current_status in status_options else 1
-            loc_status = st.selectbox("Location Status", status_options, index=status_idx)
-            col1, col2 = st.columns(2)
-            save = col1.form_submit_button("Save coordinates", type="primary")
-            clear = col2.form_submit_button("Clear coordinates")
-        if save:
-            with db.get_connection() as conn:
-                conn.execute("UPDATE entities SET latitude=?, longitude=?, coordinate_source=?, location_status=? WHERE entity_id=?", (lat, lon, coord_source, loc_status, entity["entity_id"]))
-            st.success("Coordinates and provenance saved.")
-            safe_rerun()
-        if clear:
-            with db.get_connection() as conn:
-                conn.execute("UPDATE entities SET latitude=NULL, longitude=NULL, coordinate_source='researcher', location_status='Uncertain' WHERE entity_id=?", (entity["entity_id"],))
-            st.success("Coordinates cleared.")
-            safe_rerun()
+    if not profile:
+        st.warning(i18n.t("review.setup"))
+        return
+    spatial_view.render(scoped_docs, profile["profile_id"])
 
 def page_manual_annotation() -> None:
     components.page_header("manual_annotation")

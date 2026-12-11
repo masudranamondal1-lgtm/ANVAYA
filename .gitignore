@@ -33,3 +33,4 @@ anvaya_settings.json
 
 # Wikidata look-up results (re-creatable)
 anvaya_wikidata_cache.json
+anvaya_spatial_kinds.json
