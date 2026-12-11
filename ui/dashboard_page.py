@@ -43,6 +43,7 @@ def _category_chart(rows, theme_name):
         top.append({"category": t("dash.chart.other"), "mentions": sum(r["mentions"] for r in rows[8:])})
     frame = pd.DataFrame(top)
     frame["colour"] = [tokens.category_colour(r["category"], theme_name) for r in top]
+    frame["category"] = [i18n.category(r["category"]) if r["category"] != t("dash.chart.other") else r["category"] for r in top]
     return (alt.Chart(frame).mark_bar(cornerRadiusEnd=2, size=16)
             .encode(y=alt.Y("category:N", sort=None, title=None, axis=alt.Axis(labelLimit=200, labelColor=c["text"], labelFont="Inter, Noto Serif Bengali", labelFontSize=12, labelPadding=8)),
                     x=alt.X("mentions:Q", title=t("dash.chart.mentions"), axis=alt.Axis(labelColor=c["muted"], titleColor=c["muted"], grid=False)),

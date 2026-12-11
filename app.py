@@ -641,23 +641,26 @@ def page_entities() -> None:
         render_empty("The selected taxonomy profile has no categories.")
         return
     category_options = {category["name"]: category["category_id"] for category in categories}
-    view_tab, profile_tab, variants_tab, places_tab, add_tab, document_tab, external_tab = st.tabs(
-        ["Catalogue & frequency", "Entity profile & edit", "Variants & merge", "🌍 Place data", "Add entity", "By Document", "External Identity"])
+    t = i18n.t
+    tab_labels = [t(f"ent.tab.{k}") for k in ("catalogue", "profile", "variants", "places", "add", "documents", "identifiers")]
+    if st.session_state.get("ent_tabs") not in tab_labels:
+        st.session_state.pop("ent_tabs", None)          # e.g. after switching language
+    view_tab, profile_tab, variants_tab, places_tab, add_tab, document_tab, external_tab = st.tabs(tab_labels, key="ent_tabs", on_change="rerun")
     with places_tab:
         place_data_tab.render(profile_id)
     with view_tab:
-        entity_catalogue.render_catalogue(profile_id, categories, documents)
+        entity_catalogue.render_catalogue(profile_id, categories, documents, tab_labels[1])
     with profile_tab:
         entity_catalogue.render_profile(profile_id, categories)
     with variants_tab:
         entity_catalogue.render_variants(profile_id)
     with add_tab:
         with st.form("add_seed_entity_form"):
-            canonical_name = st.text_input("Canonical name *")
-            category_name = st.selectbox("Category", list(category_options.keys()))
-            aliases = st.text_input("Alternative names", help="Separate aliases with commas.")
-            description = st.text_area("Description")
-            submitted = st.form_submit_button("Register Entity", type="primary")
+            canonical_name = st.text_input(t("ent.add.name"))
+            category_name = st.selectbox(t("review.category"), list(category_options.keys()), format_func=i18n.category)
+            aliases = st.text_input(t("ent.add.aliases"), help=t("ent.add.aliases.help"))
+            description = st.text_area(t("ent.add.description"))
+            submitted = st.form_submit_button(t("ent.add.submit"), type="primary")
         if submitted:
             if not canonical_name.strip():
                 st.error("Canonical name is required.")
@@ -685,19 +688,19 @@ def page_entities() -> None:
             with db.get_connection() as conn:
                 document_entities = scoped_entity_rows(conn, profile_id, doc_id)
                 mention_rows = conn.execute("SELECT m.mention_id, m.entity_id, e.canonical_name, m.surface_form, m.passage_id, m.char_start, m.char_end, m.status, m.note FROM mentions m JOIN entities e ON e.entity_id = m.entity_id WHERE m.doc_id = ? AND m.deleted_at IS NULL ORDER BY m.passage_id, m.char_start", (doc_id,)).fetchall()
-            st.subheader("Entities mentioned in this document")
+            st.subheader(t("ent.doc.entities"))
             present = [dict(row) for row in document_entities if row["mention_count"] > 0]
             if present:
                 st.dataframe(pd.DataFrame(present), hide_index=True, width="stretch")
             else:
                 st.info("No entity mentions have been annotated in this document.")
-            st.subheader("Document mention register")
+            st.subheader(t("ent.doc.mentions"))
             if mention_rows:
                 st.dataframe(pd.DataFrame(rows_as_dicts(mention_rows)), hide_index=True, width="stretch")
             else:
                 st.info("No mentions are registered for this document.")
     with external_tab:
-        st.subheader("External Authority Reconciliation")
+        st.subheader(t("ent.ext.title"))
         st.caption("Connect internal entities to external knowledge bases. Researcher authority is required for all matches.")
         if not entities:
             st.info("Register an entity first to begin reconciliation.")
@@ -944,7 +947,7 @@ def _review_one_by_one(doc_id, profile_id, categories, min_conf) -> None:
                + (f" · {all_pending - total} weaker ones hidden" if all_pending > total else "")
                + (f" · showing {len(candidates)} on this page" if total > len(candidates) else ""))
     if not candidates:
-        st.info("No pending candidates in this document at this confidence level.")
+        st.info(i18n.t("each.none"))
         return
     categories_by_name = {c["name"]: c["category_id"] for c in categories}
     entity_options = {f"{e['entity_id']} — {e['canonical_name']}": e["entity_id"] for e in entities}
@@ -954,14 +957,14 @@ def _review_one_by_one(doc_id, profile_id, categories, min_conf) -> None:
             start, end = int(candidate["char_start"]), int(candidate["char_end"])
             suggestions = _candidate_phrase_options(passage_text, start, end)
             suggestion_labels = list(suggestions)
-            st.markdown(f"**Recognition suggestion:** `{candidate['surface_form']}`")
+            st.markdown(f"**{i18n.t('each.suggestion')}:** `{candidate['surface_form']}`")
             st.caption(f"Method: {candidate['recognition_method'] or 'unspecified'} · Confidence: {candidate['confidence_score']}")
             if candidate.get("contextual_evidence"):
                 st.write(candidate["contextual_evidence"])
-            selected_phrase = st.selectbox("Select a single word or phrase from the suggestions", suggestion_labels, index=(suggestion_labels.index(candidate["surface_form"]) if candidate["surface_form"] in suggestion_labels else 0), key=f"candidate_phrase_{candidate['candidate_id']}")
+            selected_phrase = st.selectbox(i18n.t("each.phrase"), suggestion_labels, index=(suggestion_labels.index(candidate["surface_form"]) if candidate["surface_form"] in suggestion_labels else 0), key=f"candidate_phrase_{candidate['candidate_id']}")
             phrase_start, phrase_end = suggestions[selected_phrase]
             edit_error = None
-            with st.expander("Edit before linking: trim words, remove suffix (pratyay / bibhakti)"):
+            with st.expander(i18n.t("each.edit")):
                 words_in_span = span_editor.word_spans(passage_text, phrase_start, phrase_end)
                 max_trim = min(3, len(words_in_span) - 1)
                 drop_left = drop_right = 0
@@ -974,7 +977,7 @@ def _review_one_by_one(doc_id, profile_id, categories, min_conf) -> None:
                     mid_start, mid_end = span_editor.edit_span(passage_text, phrase_start, phrase_end, drop_left_words=int(drop_left), drop_right_words=int(drop_right))
                     suffix_options = span_editor.last_word_suffix_options(passage_text, mid_start, mid_end)
                     labels = {f"-{sfx}  ·  {label} ({kind})": sfx for sfx, label, kind in suffix_options}
-                    pick = st.selectbox("Remove a suffix from the last word", ["(keep the word as it is)"] + list(labels), key=f"candidate_sfx_{candidate['candidate_id']}")
+                    pick = st.selectbox(i18n.t("each.suffix"), ["(keep the word as it is)"] + list(labels), key=f"candidate_sfx_{candidate['candidate_id']}")
                     chosen_suffix = labels.get(pick, "")
                     chars_col, joiner_col = st.columns(2)
                     extra_chars = int(chars_col.number_input("Remove extra characters from the end", 0, 6, 0, key=f"candidate_chars_{candidate['candidate_id']}",
@@ -994,7 +997,7 @@ def _review_one_by_one(doc_id, profile_id, categories, min_conf) -> None:
             if same_text_pending > 1:
                 sure_all = st.checkbox(f"Reject all {same_text_pending} pending suggestions reading '{candidate['surface_form']}' (only for words that are not entities)",
                                        key=f"candidate_reject_same_ok_{candidate['candidate_id']}")
-                if sure_all and st.button("Confirm reject all", key=f"candidate_reject_same_{candidate['candidate_id']}",
+                if sure_all and st.button(i18n.t("each.reject_all.confirm"), key=f"candidate_reject_same_{candidate['candidate_id']}",
                                           help="They can be restored under Decisions & corrections."):
                     with db.get_connection() as conn:
                         db.reject_pending_by_surface(conn, doc_id, candidate["surface_form"])
@@ -1004,11 +1007,11 @@ def _review_one_by_one(doc_id, profile_id, categories, min_conf) -> None:
             st.text(passage_text[context_start:context_end])
             suggested_category = candidate.get("suggested_category_name")
             if not categories:
-                st.warning("No categories exist in the taxonomy.")
+                st.warning(i18n.t("each.no_categories"))
                 continue
             cat_choice = None
             match_id, match_how = name_variants.match_entity(selected_phrase, entities)
-            decision = st.radio("Decision", ["Link to existing entity", "Create new entity", "Reject", "Defer"], index=0 if match_id else 1,
+            decision = st.radio(i18n.t("review.decision"), ["Link to existing entity", "Create new entity", "Reject", "Defer"], format_func=lambda d: i18n.t({"Link to existing entity": "review.decision.link", "Create new entity": "review.decision.create", "Reject": "each.reject", "Defer": "each.defer"}[d]), index=0 if match_id else 1,
                                 horizontal=True, key=f"candidate_decision_{candidate['candidate_id']}_{bool(match_id)}")
             linked_entity = None
             new_name = selected_phrase
@@ -1016,31 +1019,31 @@ def _review_one_by_one(doc_id, profile_id, categories, min_conf) -> None:
                 if entity_options:
                     labels = list(entity_options)
                     match_index = next((i for i, lab in enumerate(labels) if entity_options[lab] == match_id), None)
-                    linked_entity = st.selectbox("Existing entity", labels, index=match_index, placeholder="Choose the entity…",
+                    linked_entity = st.selectbox(i18n.t("review.existing"), labels, index=match_index, placeholder=i18n.t("reader.annotate.choose"),
                                                  key=f"candidate_link_entity_{candidate['candidate_id']}_{match_id or ''}")
                     if match_id:
                         st.caption(f"Preselected: {match_how}.")
                 else:
-                    st.info("No existing entity. Choose Create new entity.")
+                    st.info(i18n.t("review.no_entities"))
             elif decision == "Create new entity":
-                new_name = st.text_input("Canonical entity name", value=selected_phrase, key=f"candidate_canonical_{candidate['candidate_id']}_{zlib.crc32(selected_phrase.encode('utf-8'))}")
+                new_name = st.text_input(i18n.t("each.name"), value=selected_phrase, key=f"candidate_canonical_{candidate['candidate_id']}_{zlib.crc32(selected_phrase.encode('utf-8'))}")
                 cat_choice = components.category_picker(categories, suggested_category, key=f"candidate_category_v2_{candidate['candidate_id']}")
             apply_all = False
             if decision in ("Link to existing entity", "Create new entity") and same_text_pending > 1:
                 apply_all = st.checkbox(f"Apply to all {same_text_pending} pending suggestions reading '{candidate['surface_form']}' in this document",
                                         key=f"candidate_apply_all_{candidate['candidate_id']}",
                                         help="Each occurrence is linked with the same edit. Occurrences where the edit would give a different text stay pending.")
-            if st.button("Apply researcher decision", type="primary", key=f"candidate_apply_v2_{candidate['candidate_id']}", disabled=bool(edit_error)):
+            if st.button(i18n.t("each.apply"), type="primary", key=f"candidate_apply_v2_{candidate['candidate_id']}", disabled=bool(edit_error)):
                 if decision == "Defer":
-                    st.info("Candidate remains pending.")
+                    st.info(i18n.t("each.deferred"))
                 elif decision == "Reject":
                     with db.get_connection() as conn:
                         db.update_candidate_status(conn, candidate["candidate_id"], "rejected")
                     safe_rerun()
                 elif decision == "Link to existing entity" and not linked_entity:
-                    st.error("Select an existing entity or choose Create new entity.")
+                    st.error(i18n.t("each.need_target"))
                 elif decision == "Create new entity" and not new_name.strip():
-                    st.error("Canonical entity name cannot be empty.")
+                    st.error(i18n.t("each.need_name"))
                 else:
                     try:
                         with db.get_connection() as conn:
@@ -1055,7 +1058,7 @@ def _review_one_by_one(doc_id, profile_id, categories, min_conf) -> None:
                                     conn, doc_id, candidate["surface_form"], entity_id,
                                     rel_start=phrase_start - start, rel_end=phrase_end - start, linked_text=selected_phrase)
                                 st.session_state["ai_review_flash"] = f"Linked {linked + 1} occurrence(s)" + (f"; {skipped} left pending (edit did not fit)." if skipped else ".")
-                        st.success("Selected phrase has been annotated.")
+                        st.success(i18n.t("each.saved"))
                         safe_rerun()
                     except Exception as exc:
                         st.error(f"Could not save this annotation: {exc}")

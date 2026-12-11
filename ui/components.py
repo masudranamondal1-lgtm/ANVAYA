@@ -81,12 +81,17 @@ def category_picker(categories, default_name=None, key="cat_pick", label="Catego
     labels = {display(c): c["category_id"] for c in sorted(categories, key=lambda c: display(c).lower())}
     options = list(labels) + [NEW_CATEGORY]
     default_label = next((l for l, cid in labels.items() if by_id[cid]["name"] == default_name), None)
-    pick = st.selectbox(label, options, index=options.index(default_label) if default_label else 0, key=key)
+    def shown(option):
+        if option == NEW_CATEGORY:
+            return i18n.t("category.new")
+        return " › ".join(i18n.category(part) for part in option.split(" › "))
+    pick = st.selectbox(label, options, index=options.index(default_label) if default_label else 0, key=key, format_func=shown)
     if pick != NEW_CATEGORY:
         return ("existing", labels[pick])
     c1, c2 = st.columns([1.3, 1])
-    name = c1.text_input("New category name", key=f"{key}_newname", placeholder="e.g. Fruit, Profession, Bird")
-    parent_label = c2.selectbox("Inside (optional)", ["— top level —"] + list(labels), key=f"{key}_parent")
+    name = c1.text_input(i18n.t("category.new.name"), key=f"{key}_newname", placeholder=i18n.t("category.new.placeholder"))
+    parent_label = c2.selectbox(i18n.t("category.new.parent"), ["— top level —"] + list(labels), key=f"{key}_parent",
+                                format_func=lambda o: i18n.t("category.new.top") if o == "— top level —" else shown(o))
     return ("new", name.strip(), None if parent_label == "— top level —" else labels[parent_label], "")
 
 

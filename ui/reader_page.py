@@ -144,7 +144,7 @@ def render() -> None:
             with st.popover(t("reader.view"), width="stretch"):
                 show = st.toggle(t("reader.highlights"), value=st.session_state.get("reader_highlights", True), key="reader_highlights")
                 chosen = st.multiselect(t("reader.categories"), cat_names, default=cat_names, key=f"reader_cats_{doc_id}",
-                                        placeholder=t("reader.categories.all"))
+                                        placeholder=t("reader.categories.all"), format_func=i18n.category)
                 st.caption(t("reader.select_hint"))
         with top[3]:
             with st.popover(t("reader.settings"), width="stretch"):
@@ -180,7 +180,7 @@ def render() -> None:
         for m in mentions:
             if m["category"] and m["category"] not in wanted:
                 continue
-            card = f"{m['canonical_name']}\n{m['category'] or '—'}\n{t('reader.card.mentions', count=i18n.num(m['total']))}"
+            card = f"{m['canonical_name']}\n{i18n.category(m['category'])}\n{t('reader.card.mentions', count=i18n.num(m['total']))}"
             spans.setdefault(m["passage_id"], []).append({
                 "start": int(m["char_start"]), "end": int(m["char_end"]), "card": card,
                 "colour": tokens.category_colour(m["category"], theme_name)})

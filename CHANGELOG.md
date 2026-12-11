@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0 (in progress) - stage 4c: Entity Catalogue
+
+- Entity Catalogue: the seven tabs are kept with shorter names (Catalogue, Profile, Variants and merge, Place data, Add, By document, Identifiers). The catalogue table shows name, category (in its category colour), mentions, documents, written forms and the suggest switch; internal IDs are no longer shown in the table (they stay available in the side panel and the Profile).
+- Selecting one row opens a side panel: name, category, counts, written forms, other names, description, Wikidata and other identifiers, coordinates, two example passages, the internal ID (folded), and "Open full details", which switches to the Profile tab with that entity. Selecting several rows shows the bulk actions (merge, change category, automatic suggestion, move to Trash) in the same place. The frequency chart is in a pop-over.
+- Category names are shown in Bengali in the Bengali interface for all 52 built-in and pack categories (ব্যক্তি, স্থান, নদী বা জলাশয় …) in the catalogue, Reader hover cards, Candidate Review, the Dashboard chart and every category picker; categories you create are shown exactly as you named them.
+- Bengali labels for the Profile, Variants and merge, Add and By document tabs, and for the Each occurrence view of Candidate Review.
+
 ## 1.0.0 (in progress) - stage 4b: Candidate Review with Wikidata
 
 - Candidate Review (`ui/review_queue.py`): one word at a time, with Previous / Next / Skip; the word large, its suggested category as a coloured label, how it was suggested (dictionary-based, grammar-based, rule-based), count and confidence, and a "machine suggestion · review pending" state. Decision and action buttons come before the examples; 2 examples are shown, the rest in a fold-out. Views: One word at a time, Each occurrence, Decisions and corrections. Recognition settings and the confidence filter are folded away.

@@ -185,7 +185,7 @@ def render_grouped(doc_id: str, profile_id: int, categories, min_conf: float) ->
     st.caption(t("review.summary", words=i18n.num(len(groups)), count=i18n.num(sum(g["n"] for g in groups))))
     with st.expander(t("review.overview")):
         st.dataframe(pd.DataFrame([{t("review.col.word"): g["surface_form"], t("review.col.times"): g["n"],
-                                    t("review.col.category"): cat_name.get(g["category_id"], "—"),
+                                    t("review.col.category"): i18n.category(cat_name.get(g["category_id"])),
                                     t("review.col.confidence"): round(g["confidence"] or 0, 2), t("review.col.method"): ", ".join(_method_tags(g["methods"]))}
                                    for g in groups]), hide_index=True, width="stretch", height=260)
     by_form = {g["surface_form"]: g for g in groups}
@@ -195,7 +195,7 @@ def render_grouped(doc_id: str, profile_id: int, categories, min_conf: float) ->
         st.session_state.pop(word_key, None)
     nav1, nav2, nav3 = st.columns([5, 1, 1], vertical_alignment="bottom")
     form = nav1.selectbox(t("review.word"), forms, key=word_key,
-                          format_func=lambda f: f"{f}  ·  {by_form[f]['n']}×  ·  {cat_name.get(by_form[f]['category_id'], '—')}")
+                          format_func=lambda f: f"{f}  ·  {by_form[f]['n']}×  ·  {i18n.category(cat_name.get(by_form[f]['category_id']))}")
     pos = forms.index(form)
     nav2.button(t("common.previous"), key=f"grp_prev_{doc_id}", disabled=pos == 0, width="stretch",
                 on_click=_go, args=(word_key, forms[max(0, pos - 1)]))
@@ -209,7 +209,7 @@ def render_grouped(doc_id: str, profile_id: int, categories, min_conf: float) ->
     suggested = cat_name.get(g["category_id"])
 
     with st.container(border=True):
-        chips = [_chip(suggested or "—", tokens.category_colour(suggested, theme_name))] + [_chip(m, None, "anv-tag") for m in _method_tags(g["methods"])]
+        chips = [_chip(i18n.category(suggested), tokens.category_colour(suggested, theme_name))] + [_chip(m, None, "anv-tag") for m in _method_tags(g["methods"])]
         st.markdown(f"<div class='anv-card-head'><span class='anv-state'>{html.escape(t('review.state.pending'))} · "
                     f"{html.escape(t('review.position', pos=i18n.num(pos + 1), total=i18n.num(len(forms))))}</span>"
                     f"<div class='anv-word' lang='bn'>{html.escape(form)}</div>"

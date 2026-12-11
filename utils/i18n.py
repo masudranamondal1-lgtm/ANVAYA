@@ -116,3 +116,12 @@ def num(value, lang: str | None = None, prose: bool = True) -> str:
     if lang == "bn" and prose:
         return text.replace(",", "").translate(_BENGALI_DIGITS) if isinstance(value, int) else text.translate(_BENGALI_DIGITS)
     return text
+
+
+def category(name: str | None, lang: str | None = None) -> str:
+    """A category name in the interface language. Built-in categories are translated;
+    categories the researcher created are shown exactly as stored."""
+    if not name:
+        return "—"
+    lang = lang or current_language()
+    return catalogue(lang).get(f"category.{name}", name)
