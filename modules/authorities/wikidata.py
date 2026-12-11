@@ -2,7 +2,7 @@
 import requests
 from typing import List, Dict, Any
 
-USER_AGENT = "TextEncode/0.6 (Digital Humanities research tool; https://github.com/masudranamondal1-lgtm/TextEncode)"
+USER_AGENT = "ANVAYA/1.0 (local-first Digital Humanities workstation; https://github.com/masudranamondal1-lgtm/TextEncode)"
 
 class WikidataProvider:
     name = "Wikidata"

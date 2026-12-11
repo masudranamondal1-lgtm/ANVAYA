@@ -29,8 +29,6 @@ def render_settings():
         st.session_state.language = lang
         _save()
         st.rerun()
-    if lang == "bn":
-        st.caption(t("settings.partial"))
     bilingual = st.checkbox(t("settings.bilingual"), value=bool(st.session_state.get("bilingual_terms", True)),
                             help=t("settings.bilingual.help"))
     if bilingual != st.session_state.get("bilingual_terms", True):

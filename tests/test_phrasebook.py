@@ -1,0 +1,58 @@
+"""Every interface phrase wrapped in i18n.tr() has a Bengali translation with the same placeholders."""
+import ast
+import glob
+import json
+import string
+from pathlib import Path
+
+from utils import i18n
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _phrases():
+    out = []
+    for f in [ROOT / "app.py"] + [Path(p) for p in glob.glob(str(ROOT / "ui" / "*.py")) + glob.glob(str(ROOT / "modules" / "*.py"))]:
+        tree = ast.parse(f.read_text(encoding="utf-8-sig"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "tr" \
+                    and node.args and isinstance(node.args[0], ast.Constant):
+                out.append(node.args[0].value)
+            if isinstance(node, ast.Call) and any(k.arg == "format_func" and ast.unparse(k.value) == "i18n.tr" for k in node.keywords):
+                opts = node.args[1] if len(node.args) > 1 else None
+                if isinstance(opts, (ast.List, ast.Tuple)):
+                    out += [e.value for e in opts.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+    return set(out)
+
+
+def _fields(s):
+    return {f[1] for f in string.Formatter().parse(s) if f[1]}
+
+
+def test_every_phrase_has_a_bengali_translation_with_the_same_placeholders():
+    book = json.loads((ROOT / "locales" / "phrases.bn.json").read_text(encoding="utf-8"))
+    phrases = _phrases()
+    assert len(phrases) > 300
+    missing = sorted(p for p in phrases if p not in book)
+    assert not missing, missing[:10]
+    wrong = [p for p in phrases if _fields(p) - {"v3"} != _fields(book[p]) - {"v3"}]
+    assert not wrong, wrong[:5]
+    unused = sorted(set(book) - phrases)
+    assert not unused, unused[:10]
+
+
+def test_tr_translates_fills_and_falls_back():
+    assert i18n.tr("Save", lang="en") == "Save"
+    assert i18n.tr("Save", lang="bn") == "সংরক্ষণ করুন"
+    assert i18n.tr("Added {total} word(s).", lang="bn", total=1234) == "১২৩৪টি শব্দ যোগ হয়েছে।"
+    assert i18n.tr("Added {total} word(s).", lang="en", total=1234) == "Added 1234 word(s)."
+    assert i18n.tr("A phrase nobody translated", lang="bn") == "A phrase nobody translated"
+
+
+def test_glossary_terms_are_used():
+    bn = json.loads((ROOT / "locales" / "bn.json").read_text(encoding="utf-8"))
+    book = json.loads((ROOT / "locales" / "phrases.bn.json").read_text(encoding="utf-8"))
+    text = " ".join(list(bn.values()) + list(book.values()))
+    for wrong in ("পদার্থ", "সত্তা", "প্রেরণ"):          # forbidden for Entity / Export
+        assert wrong not in text, wrong
+    assert bn["scope.corpus"] == "একটি কর্পাস"

@@ -21,7 +21,11 @@ def render_help():
     st.caption(f"{t('brand.name')} · {t('brand.description')} · {t('help.version')} {version.app_version()}")
 
     st.subheader(t("help.online"))
-    st.markdown("\n".join(f"- {t(k)}" for k in ("help.online.never", "help.online.wikidata", "help.online.map", "help.online.fonts")))
+    st.markdown("\n".join(f"- {t(k)}" for k in ("help.online.never", "help.online.wikidata", "help.online.whg", "help.online.layers",
+                                                  "help.online.map", "help.online.fonts", "help.online.local")))
+
+    st.subheader(t("help.workflow"))
+    st.markdown("\n".join(f"{i}. {t(f'help.workflow.{i}')}" for i in range(1, 8)))
 
     st.subheader(t("help.terms"))
     rows = [{"English": v["en"], "বাংলা": v["bn"]} for v in i18n.terminology().values()]

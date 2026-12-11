@@ -1,4 +1,4 @@
-"""AI Candidate Review: review by word (grouped), and the decisions/corrections panel."""
+"""Candidate Review: review by word (grouped), and the decisions/corrections panel."""
 from __future__ import annotations
 
 import html

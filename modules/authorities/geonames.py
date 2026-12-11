@@ -3,7 +3,7 @@ import os
 import requests
 from typing import List, Dict, Any
 
-USER_AGENT = "TextEncode/0.6 (Digital Humanities research tool)"
+USER_AGENT = "ANVAYA/1.0 (local-first Digital Humanities workstation)"
 
 class GeoNamesProvider:
     name = "GeoNames"

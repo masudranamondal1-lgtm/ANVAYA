@@ -195,14 +195,14 @@ def page_projects() -> None:
     components.page_header("projects")
     with db.get_connection() as conn:
         projects = db.list_projects(conn)
-    view_tab, create_tab = st.tabs(["Projects", "Create Project"])
+    view_tab, create_tab = st.tabs([i18n.tr('Projects'), i18n.tr('Create Project')])
     with create_tab:
         with st.form("create_project_form"):
-            name = st.text_input("Project name *")
-            desc = st.text_area("Description")
-            if st.form_submit_button("Create Project", type="primary"):
+            name = st.text_input(i18n.tr('Project name *'))
+            desc = st.text_area(i18n.tr('Description'))
+            if st.form_submit_button(i18n.tr('Create Project'), type="primary"):
                 if not name.strip():
-                    st.error("Name required.")
+                    st.error(i18n.tr('Name required.'))
                 else:
                     with db.get_connection() as conn:
                         pid = db.create_project(conn, name.strip(), desc.strip())
@@ -210,20 +210,20 @@ def page_projects() -> None:
                     safe_rerun()
     with view_tab:
         if not projects:
-            render_empty("No research projects yet.")
+            render_empty(i18n.tr('No research projects yet.'))
             return
         for project in projects:
             pid = project["project_id"]
             with st.expander(f"📁 {project['name']}", expanded=False):
                 with st.form(f"edit_project_{pid}"):
                     c1, c2 = st.columns([2, 2])
-                    new_name = c1.text_input("Project name", value=project["name"] or "")
-                    new_desc = c2.text_area("Description", value=project["description"] or "")
+                    new_name = c1.text_input(i18n.tr('Project name'), value=project["name"] or "")
+                    new_desc = c2.text_area(i18n.tr('Description'), value=project["description"] or "")
                     b1, b2, b3, b4 = st.columns(4)
-                    save = b1.form_submit_button("Save")
-                    dup = b2.form_submit_button("Duplicate")
-                    trash = b3.form_submit_button("Move to Trash")
-                    perm = b4.form_submit_button("Permanent delete")
+                    save = b1.form_submit_button(i18n.tr('Save'))
+                    dup = b2.form_submit_button(i18n.tr('Duplicate'))
+                    trash = b3.form_submit_button(i18n.tr('Move to Trash'))
+                    perm = b4.form_submit_button(i18n.tr('Permanent delete'))
                 if save:
                     with db.get_connection() as conn:
                         db.update_project(conn, pid, new_name, new_desc)
@@ -238,14 +238,14 @@ def page_projects() -> None:
                     safe_rerun()
                 if perm:
                     if not st.session_state.get(f"confirm_perm_proj_{pid}"):
-                        st.session_state[f"confirm_perm_proj_{pid}"] = st.checkbox("I understand: this deletes all corpora and documents in this project", key=f"chk_perm_proj_{pid}")
+                        st.session_state[f"confirm_perm_proj_{pid}"] = st.checkbox(i18n.tr('I understand: this deletes all corpora and documents in this project'), key=f"chk_perm_proj_{pid}")
                         st.stop()
                     try:
                         st.session_state["textencode_latest_backup"] = db.create_safe_backup()  # back up first
                         with db.get_connection() as conn:
                             db.hard_delete_project(conn, pid)
                     except Exception as exc:
-                        st.error(f"Project was NOT deleted: {exc}")
+                        st.error(i18n.tr('Project was NOT deleted: {exc}', exc=exc))
                         st.stop()
                     safe_rerun()
                 with db.get_connection() as conn:
@@ -256,17 +256,17 @@ def page_projects() -> None:
                         for c in db.get_corpora(conn, p["project_id"]):
                             move_map[f"{p['name']} / {c['name']} (#{c['corpus_id']})"] = c["corpus_id"]
                     move_labels = list(move_map)
-                st.markdown("**Corpora & documents**")
+                st.markdown(i18n.tr('**Corpora & documents**'))
                 for corpus in corpora:
                     cid = corpus["corpus_id"]
                     with st.container(border=True):
                         with st.form(f"edit_corpus_{cid}"):
                             cc1, cc2 = st.columns([2, 2])
-                            c_name = cc1.text_input("Corpus name", value=corpus["name"] or "")
-                            c_desc = cc2.text_input("Description", value=corpus["description"] or "")
+                            c_name = cc1.text_input(i18n.tr('Corpus name'), value=corpus["name"] or "")
+                            c_desc = cc2.text_input(i18n.tr('Description'), value=corpus["description"] or "")
                             cb1, cb2 = st.columns(2)
-                            csave = cb1.form_submit_button("Save corpus")
-                            ctrash = cb2.form_submit_button("Trash corpus")
+                            csave = cb1.form_submit_button(i18n.tr('Save corpus'))
+                            ctrash = cb2.form_submit_button(i18n.tr('Trash corpus'))
                         if csave:
                             with db.get_connection() as conn:
                                 db.update_corpus(conn, cid, c_name, c_desc)
@@ -278,39 +278,39 @@ def page_projects() -> None:
                         corpus_docs = [d for d in docs if d["corpus_id"] == cid]
                         if corpus_docs:
                             for d in corpus_docs:
-                                mv = st.selectbox(f"Move {d['doc_id']} to:", move_labels, key=f"mv_{d['doc_id']}")
-                                if st.button("Move here", key=f"mvbtn_{d['doc_id']}"):
+                                mv = st.selectbox(i18n.tr('Move {doc_id} to:', doc_id=d['doc_id']), move_labels, key=f"mv_{d['doc_id']}")
+                                if st.button(i18n.tr('Move here'), key=f"mvbtn_{d['doc_id']}"):
                                     with db.get_connection() as conn:
                                         db.move_document_to_corpus(conn, d["doc_id"], move_map[mv])
                                     safe_rerun()
                         else:
-                            st.caption("No active documents in this corpus.")
+                            st.caption(i18n.tr('No active documents in this corpus.'))
 
 def page_documents() -> None:
     components.page_header("documents")
     with db.get_connection() as conn:
         projects = db.get_projects(conn)
     if not projects:
-        render_empty("Create a research project before importing documents.")
+        render_empty(i18n.tr('Create a research project before importing documents.'))
         return
     project_options = {f"{p['name']} (Project {p['project_id']})": p["project_id"] for p in projects}
-    selected_project = st.selectbox("Active Project", list(project_options.keys()), key="documents_project")
+    selected_project = st.selectbox(i18n.tr('Active Project'), list(project_options.keys()), key="documents_project")
     project_id = project_options[selected_project]
     with db.get_connection() as conn:
         corpora = db.get_corpora(conn, project_id)
     if not corpora:
-        st.warning("This project has no corpus. Create one before importing.")
+        st.warning(i18n.tr('This project has no corpus. Create one before importing.'))
         return
     corpus_options = {f"{c['name']} (Corpus {c['corpus_id']})": c["corpus_id"] for c in corpora}
-    selected_corpus = st.selectbox("Active Corpus", list(corpus_options.keys()), key="documents_corpus")
+    selected_corpus = st.selectbox(i18n.tr('Active Corpus'), list(corpus_options.keys()), key="documents_corpus")
     corpus_id = corpus_options[selected_corpus]
-    import_tab, manage_tab = st.tabs(["Import Documents", "Manage Documents"])
+    import_tab, manage_tab = st.tabs([i18n.tr('Import Documents'), i18n.tr('Manage Documents')])
     with import_tab:
-        uploaded_files = st.file_uploader("Upload Markdown or plain-text files", type=["md", "markdown", "txt"], accept_multiple_files=True, key="document_upload")
+        uploaded_files = st.file_uploader(i18n.tr('Upload Markdown or plain-text files'), type=["md", "markdown", "txt"], accept_multiple_files=True, key="document_upload")
         if not uploaded_files:
-            st.info("Select one or more files to import.")
+            st.info(i18n.tr('Select one or more files to import.'))
         else:
-            batch_language = st.text_input("Default language for this batch", placeholder="e.g. Bengali", key="document_batch_language")
+            batch_language = st.text_input(i18n.tr('Default language for this batch'), placeholder=i18n.tr('e.g. Bengali'), key="document_batch_language")
             parsed_items = []
             for uploaded in uploaded_files:
                 try:
@@ -326,11 +326,11 @@ def page_documents() -> None:
                         st.error(item["error"])
                         continue
                     guessed_title = parser.guess_title(item["passages"]) or Path(item["file"].name).stem
-                    title = st.text_input("Document title", value=guessed_title, key=f"import_title_{index}")
-                    language = st.text_input("Document language", value=batch_language, key=f"import_language_{index}")
+                    title = st.text_input(i18n.tr('Document title'), value=guessed_title, key=f"import_title_{index}")
+                    language = st.text_input(i18n.tr('Document language'), value=batch_language, key=f"import_language_{index}")
                     metadata[index] = {"title": title.strip() or guessed_title, "language": language.strip() or None}
-                    st.caption(f"{len(item['passages'])} passages detected.")
-            if st.button("Save Documents", type="primary", key="save_document_batch"):
+                    st.caption(i18n.tr('{v0} passages detected.', v0=len(item['passages'])))
+            if st.button(i18n.tr('Save Documents'), type="primary", key="save_document_batch"):
                 saved = 0
                 for index, item in enumerate(parsed_items):
                     if item["error"] or index not in metadata:
@@ -339,32 +339,32 @@ def page_documents() -> None:
                         with db.get_connection() as conn:
                             doc_id = db.save_document(conn, title=metadata[index]["title"], original_filename=item["file"].name, source_text=item["source_text"], passages=item["passages"], language=metadata[index]["language"], corpus_id=corpus_id)
                         saved += 1
-                        st.success(f"{item['file'].name} imported as {doc_id}.")
+                        st.success(i18n.tr('{name} imported as {doc_id}.', name=item['file'].name, doc_id=doc_id))
                     except Exception as exc:
-                        st.error(f"Could not import {item['file'].name}: {exc}")
+                        st.error(i18n.tr('Could not import {name}: {exc}', name=item['file'].name, exc=exc))
                 if saved:
                     safe_rerun()
     with manage_tab:
         with db.get_connection() as conn:
             documents = db.list_documents(conn, corpus_id)
         if not documents:
-            render_empty("This corpus has no active documents.")
+            render_empty(i18n.tr('This corpus has no active documents.'))
         else:
             for document in documents:
                 doc_id = document["doc_id"]
                 with st.expander(f"📄 {doc_id} — {document['title']}"):
-                    st.caption(f"Original file: {document['original_filename']} | Passages: {document['passage_count']}")
+                    st.caption(i18n.tr('Original file: {original_filename} | Passages: {passage_count}', original_filename=document['original_filename'], passage_count=document['passage_count']))
                     with st.form(f"edit_document_form_{doc_id}"):
-                        title = st.text_input("Title", value=document["title"] or "")
-                        author = st.text_input("Author", value=document["author"] or "")
-                        language = st.text_input("Language", value=document["language"] or "")
-                        publication = st.text_input("Publication information", value=document["publication_info"] or "")
+                        title = st.text_input(i18n.tr('Title'), value=document["title"] or "")
+                        author = st.text_input(i18n.tr('Author'), value=document["author"] or "")
+                        language = st.text_input(i18n.tr('Language'), value=document["language"] or "")
+                        publication = st.text_input(i18n.tr('Publication information'), value=document["publication_info"] or "")
                         save_col, trash_col = st.columns(2)
-                        save_clicked = save_col.form_submit_button("Save Changes", type="primary")
-                        trash_clicked = trash_col.form_submit_button("Move to Trash")
+                        save_clicked = save_col.form_submit_button(i18n.tr('Save Changes'), type="primary")
+                        trash_clicked = trash_col.form_submit_button(i18n.tr('Move to Trash'))
                     if save_clicked:
                         if not title.strip():
-                            st.error("Document title cannot be empty.")
+                            st.error(i18n.tr('Document title cannot be empty.'))
                         else:
                             with db.get_connection() as conn:
                                 db.update_document_metadata(conn, doc_id, title.strip(), author.strip(), language.strip(), publication.strip())
@@ -412,72 +412,72 @@ def page_manual_annotation() -> None:
         documents = db.list_documents(conn)
         profile = get_active_profile(conn)
     if not documents or not profile:
-        render_empty("You need at least one document and one taxonomy profile.")
+        render_empty(i18n.tr('You need at least one document and one taxonomy profile.'))
         return
     profile_id = profile["profile_id"]
     with db.get_connection() as conn:
         categories = db.get_categories(conn, profile_id)
         entities = [dict(e) for e in db.get_entities(conn, profile_id)]
     cat_options = {c["name"]: c["category_id"] for c in categories}
-    annotate_tab, register_tab = st.tabs(["Annotate text", "Register an entity"])
+    annotate_tab, register_tab = st.tabs([i18n.tr('Annotate text'), i18n.tr('Register an entity')])
     with register_tab:
-        name = st.text_input("Canonical entity name *", key="manual_reg_name")
+        name = st.text_input(i18n.tr('Canonical entity name *'), key="manual_reg_name")
         reg_cat = components.category_picker(categories, None, key="manual_reg_cat")
-        aliases = st.text_input("Aliases (comma-separated)", key="manual_reg_alias")
-        description = st.text_area("Description", key="manual_reg_desc")
-        create = st.button("Register entity", type="primary", key="manual_reg_btn")
+        aliases = st.text_input(i18n.tr('Aliases (comma-separated)'), key="manual_reg_alias")
+        description = st.text_area(i18n.tr('Description'), key="manual_reg_desc")
+        create = st.button(i18n.tr('Register entity'), type="primary", key="manual_reg_btn")
         if create:
             try:
                 with db.get_connection() as conn:
                     entity_ops.create_entity(conn, profile_id, name, components.resolve_category(conn, profile_id, reg_cat), aliases.strip() or None, description.strip() or None)
-                st.success("Entity registered.")
+                st.success(i18n.tr('Entity registered.'))
                 safe_rerun()
             except ValueError as exc:
                 st.error(str(exc))
-        st.caption("Relationships between entities are created on the Relationships page.")
+        st.caption(i18n.tr('Relationships between entities are created on the Relationships page.'))
     with annotate_tab:
         doc_options = make_document_options(documents)
-        doc_id = doc_options[st.selectbox("Document", list(doc_options), key="manual_doc")]
+        doc_id = doc_options[st.selectbox(i18n.tr('Document'), list(doc_options), key="manual_doc")]
         with db.get_connection() as conn:
             passages = db.get_passages(conn, doc_id)
         if not passages:
-            st.info("This document has no passages.")
+            st.info(i18n.tr('This document has no passages.'))
             return
-        find = st.text_input("Find passages containing (optional)", key="manual_find")
+        find = st.text_input(i18n.tr('Find passages containing (optional)'), key="manual_find")
         pool = [p for p in passages if not find.strip() or find.strip() in (p["plain_text"] or "")]
         if not pool:
-            st.info("No passage contains that text.")
+            st.info(i18n.tr('No passage contains that text.'))
             return
-        st.caption(f"{len(pool)} passage(s).")
+        st.caption(i18n.tr('{n_pool} passage(s).', n_pool=len(pool)))
         by_pid = {p["passage_id"]: p for p in pool}
-        pid = st.selectbox("Passage", list(by_pid), key="manual_passage", format_func=lambda x: f"{x} · {(by_pid[x]['plain_text'] or '')[:90]}")
+        pid = st.selectbox(i18n.tr('Passage'), list(by_pid), key="manual_passage", format_func=lambda x: f"{x} · {(by_pid[x]['plain_text'] or '')[:90]}")
         passage_text = by_pid[pid]["plain_text"] or ""
-        st.text_area("Source passage", passage_text, height=160, disabled=True, key=f"manual_src_{pid}")
-        surface = st.text_input("Exact word or phrase (copy it from the passage)", value=find.strip(), key=f"manual_surface_{pid}")
+        st.text_area(i18n.tr('Source passage'), passage_text, height=160, disabled=True, key=f"manual_src_{pid}")
+        surface = st.text_input(i18n.tr('Exact word or phrase (copy it from the passage)'), value=find.strip(), key=f"manual_surface_{pid}")
         occurrences = find_all_occurrences(passage_text, surface.strip()) if surface.strip() else []
         if surface.strip() and not occurrences:
-            st.error("That exact text does not occur in this passage.")
+            st.error(i18n.tr('That exact text does not occur in this passage.'))
             return
         if not occurrences:
             return
-        occurrence = st.radio("Occurrence", list(range(1, len(occurrences) + 1)), horizontal=True, key=f"manual_occ_{pid}_{surface}",
+        occurrence = st.radio(i18n.tr('Occurrence'), list(range(1, len(occurrences) + 1)), horizontal=True, key=f"manual_occ_{pid}_{surface}",
                               format_func=lambda i: f"#{i} (…{passage_text[max(0, occurrences[i - 1][0] - 25):occurrences[i - 1][0]]}[{surface}]{passage_text[occurrences[i - 1][1]:occurrences[i - 1][1] + 25]}…)")
         start, end = occurrences[occurrence - 1]
         match_id, match_how = name_variants.match_entity(surface, entities)
-        mode = st.radio("Link to", ["Existing entity", "New entity"], index=0 if match_id else 1, horizontal=True, key=f"manual_mode_{pid}_{surface}_{bool(match_id)}")
+        mode = st.radio(i18n.tr('Link to'), ["Existing entity", "New entity"], index=0 if match_id else 1, horizontal=True, key=f"manual_mode_{pid}_{surface}_{bool(match_id)}", format_func=i18n.tr)
         target, new_name, new_cat = None, "", None
         if mode == "Existing entity":
             ids = [e["entity_id"] for e in entities]
             by_id = {e["entity_id"]: e for e in entities}
-            target = st.selectbox("Entity", ids, index=ids.index(match_id) if match_id in ids else None, placeholder="Choose the entity…",
+            target = st.selectbox(i18n.tr('Entity'), ids, index=ids.index(match_id) if match_id in ids else None, placeholder=i18n.tr('Choose the entity…'),
                                   format_func=lambda x: f"{by_id[x]['canonical_name']} · {by_id[x]['category_name']} [{x}]", key=f"manual_target_{pid}_{surface}")
             if match_id and target == match_id:
-                st.caption(f"Preselected: {match_how}.")
+                st.caption(i18n.tr('Preselected: {match_how}.', match_how=match_how))
         else:
-            new_name = st.text_input("Entity name", value=surface.strip(), key=f"manual_newname_{pid}_{surface}")
+            new_name = st.text_input(i18n.tr('Entity name'), value=surface.strip(), key=f"manual_newname_{pid}_{surface}")
             new_cat = components.category_picker(categories, None, key=f"manual_newcat_{pid}")
-        note = st.text_input("Research note (optional)", key=f"manual_note_{pid}")
-        if st.button("Save mention", type="primary", key=f"manual_save_{pid}"):
+        note = st.text_input(i18n.tr('Research note (optional)'), key=f"manual_note_{pid}")
+        if st.button(i18n.tr('Save mention'), type="primary", key=f"manual_save_{pid}"):
             try:
                 with db.get_connection() as conn:
                     if mode == "New entity":
@@ -485,7 +485,7 @@ def page_manual_annotation() -> None:
                     if not target:
                         raise ValueError("Choose the entity first.")
                     db.save_mention(conn, entity_id=target, doc_id=doc_id, passage_id=pid, surface_form=surface.strip(), char_start=start, char_end=end, note=note.strip() or None)
-                st.success("Mention saved.")
+                st.success(i18n.tr('Mention saved.'))
             except (ValueError, db.OffsetValidationError) as exc:
                 st.error(str(exc))
 
@@ -496,14 +496,14 @@ def page_entities() -> None:
         documents = db.list_documents(conn)
         profile = get_active_profile(conn)
     if not profiles or not profile:
-        render_empty("Create a taxonomy profile before registering entities.")
+        render_empty(i18n.tr('Create a taxonomy profile before registering entities.'))
         return
     profile_id = profile["profile_id"]
     with db.get_connection() as conn:
         categories = db.get_categories(conn, profile_id)
         entities = db.get_all_entities_with_stats(conn, profile_id)
     if not categories:
-        render_empty("The selected taxonomy profile has no categories.")
+        render_empty(i18n.tr('The selected taxonomy profile has no categories.'))
         return
     category_options = {category["name"]: category["category_id"] for category in categories}
     t = i18n.t
@@ -528,27 +528,26 @@ def page_entities() -> None:
             submitted = st.form_submit_button(t("ent.add.submit"), type="primary")
         if submitted:
             if not canonical_name.strip():
-                st.error("Canonical name is required.")
+                st.error(i18n.tr('Canonical name is required.'))
             else:
                 with db.get_connection() as conn:
                     match_id, match_how = name_variants.match_entity(canonical_name, [dict(e) for e in db.get_entities(conn, profile_id)])
                 if match_id and not st.session_state.get(f"add_dup_ok_{canonical_name.strip()}"):
                     st.session_state[f"add_dup_ok_{canonical_name.strip()}"] = True
-                    st.warning(f"An entity with this name already exists ({match_id}, {match_how}). Press Register again to create a separate one anyway, "
-                               "or add this name as an alias of the existing entity in Entity profile & edit.")
+                    st.warning(i18n.tr('An entity with this name already exists ({match_id}, {match_how}). Press Register again to create a separate one anyway, or add this name as an alias of the existing entity in Entity profile & edit.', match_id=match_id, match_how=match_how))
                 else:
                     try:
                         with db.get_connection() as conn:
                             entity_ops.create_entity(conn, profile_id, canonical_name, category_options[category_name], aliases.strip() or None, description.strip() or None)
-                        st.success(f"Registered '{canonical_name.strip()}'.")
+                        st.success(i18n.tr("Registered '{v1}'.", v1=canonical_name.strip()))
                     except Exception as exc:
-                        st.error(f"Could not register entity: {exc}")
+                        st.error(i18n.tr('Could not register entity: {exc}', exc=exc))
     with document_tab:
         if not documents:
-            st.info("Import documents to inspect document-specific entities.")
+            st.info(i18n.tr('Import documents to inspect document-specific entities.'))
         else:
             doc_options = make_document_options(documents)
-            selected_doc = st.selectbox("Document", list(doc_options.keys()), key="entity_document_scope")
+            selected_doc = st.selectbox(i18n.tr('Document'), list(doc_options.keys()), key="entity_document_scope")
             doc_id = doc_options[selected_doc]
             with db.get_connection() as conn:
                 document_entities = scoped_entity_rows(conn, profile_id, doc_id)
@@ -558,71 +557,71 @@ def page_entities() -> None:
             if present:
                 st.dataframe(pd.DataFrame(present), hide_index=True, width="stretch")
             else:
-                st.info("No entity mentions have been annotated in this document.")
+                st.info(i18n.tr('No entity mentions have been annotated in this document.'))
             st.subheader(t("ent.doc.mentions"))
             if mention_rows:
                 st.dataframe(pd.DataFrame(rows_as_dicts(mention_rows)), hide_index=True, width="stretch")
             else:
-                st.info("No mentions are registered for this document.")
+                st.info(i18n.tr('No mentions are registered for this document.'))
     with external_tab:
         st.subheader(t("ent.ext.title"))
-        st.caption("Connect internal entities to external knowledge bases. Researcher authority is required for all matches.")
+        st.caption(i18n.tr('Connect internal entities to external knowledge bases. Researcher authority is required for all matches.'))
         if not entities:
-            st.info("Register an entity first to begin reconciliation.")
+            st.info(i18n.tr('Register an entity first to begin reconciliation.'))
             return
         entity_options = {f"{e['entity_id']} — {e['canonical_name']}": e["entity_id"] for e in entities}
-        selected_entity_label = st.selectbox("Select Entity to Reconcile", list(entity_options.keys()), key="reconcile_entity_select")
+        selected_entity_label = st.selectbox(i18n.tr('Select Entity to Reconcile'), list(entity_options.keys()), key="reconcile_entity_select")
         entity_id = entity_options[selected_entity_label]
         with db.get_connection() as conn:
             db.init_external_authorities(conn)
             identifiers = [dict(i) for i in db.get_external_identifiers(conn, entity_id)]
             candidates = [dict(c) for c in db.get_candidates_for_entity(conn, entity_id, "suggested")]
             authorities = [dict(a) for a in db.get_enabled_authorities(conn)]
-        st.markdown("### 1. Accepted Identifiers")
+        st.markdown(i18n.tr('### 1. Accepted Identifiers'))
         if identifiers:
             for ident in identifiers:
                 with st.container(border=True):
                     st.markdown(f"**{ident['provider_name']}**: [{ident['external_identifier']}]({ident['external_uri']})")
-                    st.caption(f"Label: {ident['external_label']} | Status: {ident['match_status']}")
-                    if st.button("Detach", key=f"detach_{ident['identifier_id']}"):
+                    st.caption(i18n.tr('Label: {external_label} | Status: {match_status}', external_label=ident['external_label'], match_status=ident['match_status']))
+                    if st.button(i18n.tr('Detach'), key=f"detach_{ident['identifier_id']}"):
                         with db.get_connection() as conn:
                             db.remove_entity_identifier(conn, ident["identifier_id"])
                         safe_rerun()
         else:
-            st.info("No external identifiers linked yet.")
+            st.info(i18n.tr('No external identifiers linked yet.'))
         st.divider()
-        st.markdown("### 2. Search External Authorities")
+        st.markdown(i18n.tr('### 2. Search External Authorities'))
         if not authorities:
-            st.warning("No authorities enabled in the database.")
+            st.warning(i18n.tr('No authorities enabled in the database.'))
         else:
             auth_options = {a["provider_name"]: a["authority_id"] for a in authorities}
-            selected_auth_name = st.selectbox("Provider", list(auth_options.keys()), key="reconcile_auth_select")
+            selected_auth_name = st.selectbox(i18n.tr('Provider'), list(auth_options.keys()), key="reconcile_auth_select")
             auth_id = auth_options[selected_auth_name]
-            query = st.text_input("Search Query (use the entity's real name)", key="reconcile_query")
-            lang = st.radio("Language", ["en", "bn"], horizontal=True, key="reconcile_lang")
-            if st.button("Search", type="primary", key="reconcile_search_btn"):
+            query = st.text_input(i18n.tr("Search Query (use the entity's real name)"), key="reconcile_query")
+            lang = st.radio(i18n.tr('Language'), ["en", "bn"], horizontal=True, key="reconcile_lang")
+            if st.button(i18n.tr('Search'), type="primary", key="reconcile_search_btn"):
                 if not query.strip():
-                    st.error("Enter a search query.")
+                    st.error(i18n.tr('Enter a search query.'))
                 elif selected_auth_name != "Wikidata":
-                    st.info("Only the Wikidata adapter is currently wired up. Select Wikidata.")
+                    st.info(i18n.tr('Only the Wikidata adapter is currently wired up. Select Wikidata.'))
                 else:
-                    with st.spinner(f"Searching {selected_auth_name}..."):
+                    with st.spinner(i18n.tr('Searching {selected_auth_name}...', selected_auth_name=selected_auth_name)):
                         try:
                             from modules.authorities.wikidata import WikidataProvider
                             results = WikidataProvider().search(query.strip(), language=lang)
                             if results:
                                 with db.get_connection() as conn:
                                     db.save_reconciliation_candidates(conn, entity_id, auth_id, results, query.strip())
-                                st.success(f"Found {len(results)} result(s).")
+                                st.success(i18n.tr('Found {n_results} result(s).', n_results=len(results)))
                                 safe_rerun()
                             else:
-                                st.info("No results found. Try an English proper name (e.g., 'Tagore', 'Kolkata').")
+                                st.info(i18n.tr("No results found. Try an English proper name (e.g., 'Tagore', 'Kolkata')."))
                         except ConnectionError as e:
                             st.error(str(e))
                         except Exception as e:
-                            st.error(f"Search failed: {e}")
+                            st.error(i18n.tr('Search failed: {e}', e=e))
         st.divider()
-        st.markdown("### 3. Review Candidates")
+        st.markdown(i18n.tr('### 3. Review Candidates'))
         if candidates:
             for c in candidates:
                 with st.container(border=True):
@@ -631,50 +630,59 @@ def page_entities() -> None:
                     if c.get("external_description"):
                         st.caption(c["external_description"])
                     if c.get("alternative_names"):
-                        st.caption(f"Aliases: {c['alternative_names']}")
+                        st.caption(i18n.tr('Aliases: {alternative_names}', alternative_names=c['alternative_names']))
                     col1, col2, col3 = st.columns(3)
-                    if col1.button("✅ Accept", key=f"acc_{c['candidate_id']}"):
+                    if col1.button(i18n.tr('✅ Accept'), key=f"acc_{c['candidate_id']}"):
                         with db.get_connection() as conn:
                             db.add_entity_identifier(conn, entity_id, c["authority_id"], c["external_identifier"], c["external_uri"], c["external_label"])
                             db.update_reconciliation_candidate_status(conn, c["candidate_id"], "accepted")
                         safe_rerun()
-                    if col2.button("❌ Reject", key=f"rej_{c['candidate_id']}"):
+                    if col2.button(i18n.tr('❌ Reject'), key=f"rej_{c['candidate_id']}"):
                         with db.get_connection() as conn:
                             db.update_reconciliation_candidate_status(conn, c["candidate_id"], "rejected")
                         safe_rerun()
-                    if col3.button("⏸️ Defer", key=f"def_{c['candidate_id']}"):
+                    if col3.button(i18n.tr('⏸️ Defer'), key=f"def_{c['candidate_id']}"):
                         with db.get_connection() as conn:
                             db.update_reconciliation_candidate_status(conn, c["candidate_id"], "deferred")
                         safe_rerun()
         else:
-            st.info("No pending candidates. Run a search above.")
+            st.info(i18n.tr('No pending candidates. Run a search above.'))
 
 def _render_taxonomy_packs(profile_id) -> None:
     from database import taxonomy_packs
-    st.caption("Ready-made categories (with sub-categories: Fruit under Plant, Bird under Animal …) and relationship types "
-               "(kinship, social, work & power, space, ecology, belief, interpretation). Tick what you want; nothing is added otherwise. "
-               "Existing names are never duplicated.")
+    st.caption(i18n.tr("Ready-made categories (with sub-categories: Fruit under Plant, Bird under Animal …) and relationship types "
+                       "(kinship, social, work & power, space, ecology, belief, interpretation). Tick what you want; nothing is added otherwise. "
+                       "Existing names are never duplicated."))
     with db.get_connection() as conn:
         cats, types = taxonomy_packs.preview(conn, profile_id)
-    cframe = pd.DataFrame([{"add": not c["exists"], "category": c["name"], "inside": c["parent"] or "— top level —",
-                            "description": c["description"], "status": "already exists" if c["exists"] else ""} for c in cats])
-    st.markdown("**Entity categories**")
+    cframe = pd.DataFrame([{"add": not c["exists"], "category": c["name"], "inside": i18n.category(c["parent"]) if c["parent"] else i18n.tr("— top level —"),
+                            "description": c["description"], "status": i18n.tr("already exists") if c["exists"] else ""} for c in cats])
+    st.markdown(f"**{i18n.tr('Entity categories')}**")
     cedit = st.data_editor(cframe, hide_index=True, width="stretch", height=320, key="pack_cats",
                            disabled=["category", "inside", "description", "status"],
-                           column_config={"add": st.column_config.CheckboxColumn("add", width="small")})
+                           column_config={"add": st.column_config.CheckboxColumn(i18n.tr("Add"), width="small"),
+                                          "category": st.column_config.TextColumn(i18n.tr("Category")),
+                                          "inside": st.column_config.TextColumn(i18n.tr("Inside")),
+                                          "description": st.column_config.TextColumn(i18n.tr("Description")),
+                                          "status": st.column_config.TextColumn(i18n.tr("Status"))})
     tframe = pd.DataFrame([{"add": not t["exists"], "type": t["name"], "group": t["group"], "directed": t["directed"],
-                            "description": t["description"], "status": "already exists" if t["exists"] else ""} for t in types])
-    st.markdown("**Relationship types**")
+                            "description": t["description"], "status": i18n.tr("already exists") if t["exists"] else ""} for t in types])
+    st.markdown(f"**{i18n.tr('Relationship types')}**")
     tedit = st.data_editor(tframe, hide_index=True, width="stretch", height=320, key="pack_types",
                            disabled=["type", "group", "directed", "description", "status"],
-                           column_config={"add": st.column_config.CheckboxColumn("add", width="small")})
+                           column_config={"add": st.column_config.CheckboxColumn(i18n.tr("Add"), width="small"),
+                                          "type": st.column_config.TextColumn(i18n.tr("Type")),
+                                          "group": st.column_config.TextColumn(i18n.tr("Group")),
+                                          "directed": st.column_config.CheckboxColumn(i18n.tr("Directed")),
+                                          "description": st.column_config.TextColumn(i18n.tr("Description")),
+                                          "status": st.column_config.TextColumn(i18n.tr("Status"))})
     want_c = [r["category"] for _, r in cedit.iterrows() if r["add"] and not r["status"]]
     want_t = [r["type"] for _, r in tedit.iterrows() if r["add"] and not r["status"]]
-    if st.button(f"Add {len(want_c)} categor{'y' if len(want_c) == 1 else 'ies'} and {len(want_t)} relationship type(s)",
+    if st.button(i18n.tr("Add {categories} categories and {types} relationship types", categories=len(want_c), types=len(want_t)),
                  type="primary", disabled=not (want_c or want_t), key="pack_apply"):
         with db.get_connection() as conn:
             added_c, added_t = taxonomy_packs.apply(conn, profile_id, want_c, want_t)
-        st.session_state["pack_flash"] = f"Added {added_c} categor{'y' if added_c == 1 else 'ies'} and {added_t} relationship type(s)."
+        st.session_state["pack_flash"] = i18n.tr("Added {categories} categories and {types} relationship types.", categories=added_c, types=added_t)
         safe_rerun()
     if st.session_state.get("pack_flash"):
         st.success(st.session_state.pop("pack_flash"))
@@ -685,7 +693,7 @@ def page_lexicon() -> None:
         documents = db.list_documents(conn)
         profile = get_active_profile(conn)
     if not profile:
-        render_empty("Select a taxonomy profile first.")
+        render_empty(i18n.tr('Select a taxonomy profile first.'))
         return
     lexicon_page.render(profile["profile_id"], documents)
 
@@ -695,7 +703,7 @@ def page_relationships() -> None:
         documents = db.list_documents(conn)
         profile = get_active_profile(conn)
     if not profile:
-        render_empty("Select a taxonomy profile first.")
+        render_empty(i18n.tr('Select a taxonomy profile first.'))
         return
     relationship_manager.render(profile["profile_id"], documents)
 
@@ -956,65 +964,65 @@ def page_trash() -> None:
             FROM projects p WHERE p.deleted_at IS NOT NULL ORDER BY p.deleted_at DESC""")]
     if not deleted_docs and not deleted_entities and not deleted_rels and not deleted_profs and not deleted_projects:
         if not layers_view.trash_section():
-            render_empty("Trash is empty.")
+            render_empty(i18n.tr('Trash is empty.'))
         return
     layers_view.trash_section()
     if deleted_projects:
-        st.subheader("Deleted Projects")
+        st.subheader(i18n.tr('Deleted Projects'))
         for project in deleted_projects:
             with st.container(border=True):
-                st.markdown(f"**{html.escape(project['name'])}** (Project {project['project_id']})")
-                st.caption(f"Deleted: {project['deleted_at']} · {project['corpora']} corpus/corpora · {project['documents']} document(s)")
+                st.markdown(i18n.tr('**{v1}** (Project {project_id})', v1=html.escape(project['name']), project_id=project['project_id']))
+                st.caption(i18n.tr('Deleted: {deleted_at} · {corpora} corpus/corpora · {documents} document(s)', deleted_at=project['deleted_at'], corpora=project['corpora'], documents=project['documents']))
                 restore_col, delete_col = st.columns(2)
-                if restore_col.button("Restore project", key=f"restore_project_{project['project_id']}", type="primary"):
+                if restore_col.button(i18n.tr('Restore project'), key=f"restore_project_{project['project_id']}", type="primary"):
                     with db.get_connection() as conn:
                         db.restore_project(conn, project["project_id"])
                     safe_rerun()
-                confirm = delete_col.checkbox("I understand this is irreversible (its documents are deleted too)", key=f"confirm_delete_project_{project['project_id']}")
-                if delete_col.button("Permanently delete project", key=f"permanent_project_{project['project_id']}", disabled=not confirm):
+                confirm = delete_col.checkbox(i18n.tr('I understand this is irreversible (its documents are deleted too)'), key=f"confirm_delete_project_{project['project_id']}")
+                if delete_col.button(i18n.tr('Permanently delete project'), key=f"permanent_project_{project['project_id']}", disabled=not confirm):
                     try:
                         backup = db.create_safe_backup()
                         with db.get_connection() as conn:
                             db.hard_delete_project(conn, project["project_id"])
                         st.session_state["textencode_latest_backup"] = backup
                     except Exception as exc:
-                        st.error(f"Project was NOT deleted: {exc}")
+                        st.error(i18n.tr('Project was NOT deleted: {exc}', exc=exc))
                         st.stop()
                     safe_rerun()
     if deleted_docs:
-        st.subheader("Deleted Documents")
+        st.subheader(i18n.tr('Deleted Documents'))
         for document in deleted_docs:
             with st.container(border=True):
                 st.markdown(f"**{document['doc_id']} — {document['title']}**")
-                st.caption(f"Deleted: {document['deleted_at']}")
+                st.caption(i18n.tr('Deleted: {deleted_at}', deleted_at=document['deleted_at']))
                 restore_col, delete_col = st.columns(2)
-                if restore_col.button("Restore document", key=f"restore_doc_{document['doc_id']}", type="primary"):
+                if restore_col.button(i18n.tr('Restore document'), key=f"restore_doc_{document['doc_id']}", type="primary"):
                     with db.get_connection() as conn:
                         db.restore_document(conn, document["doc_id"])
                     safe_rerun()
-                confirm = delete_col.checkbox("I understand this is irreversible", key=f"confirm_delete_doc_{document['doc_id']}")
-                if delete_col.button("Permanently delete", key=f"permanent_doc_{document['doc_id']}", disabled=not confirm):
+                confirm = delete_col.checkbox(i18n.tr('I understand this is irreversible'), key=f"confirm_delete_doc_{document['doc_id']}")
+                if delete_col.button(i18n.tr('Permanently delete'), key=f"permanent_doc_{document['doc_id']}", disabled=not confirm):
                     try:
                         backup = db.create_safe_backup()  # irreversible action: always back up first
                         with db.get_connection() as conn:
                             db.permanent_delete_document(conn, document["doc_id"])
                         st.session_state["textencode_latest_backup"] = backup
                     except Exception as exc:
-                        st.error(f"Document was NOT deleted: {exc}")
+                        st.error(i18n.tr('Document was NOT deleted: {exc}', exc=exc))
                         st.stop()
                     safe_rerun()
     if deleted_entities:
-        st.subheader("Deleted Entities")
+        st.subheader(i18n.tr('Deleted Entities'))
         for entity in deleted_entities:
             with st.container(border=True):
                 st.markdown(f"**{entity['entity_id']} — {entity['canonical_name']}**")
                 restore_col, delete_col = st.columns(2)
-                if restore_col.button("Restore entity", key=f"restore_ent_{entity['entity_id']}", type="primary"):
+                if restore_col.button(i18n.tr('Restore entity'), key=f"restore_ent_{entity['entity_id']}", type="primary"):
                     with db.get_connection() as conn:
                         db.restore_entity(conn, entity["entity_id"])
                     safe_rerun()
-                confirm = delete_col.checkbox("I understand this is irreversible", key=f"confirm_delete_ent_{entity['entity_id']}")
-                if delete_col.button("Permanently delete entity", key=f"permanent_ent_{entity['entity_id']}", disabled=not confirm):
+                confirm = delete_col.checkbox(i18n.tr('I understand this is irreversible'), key=f"confirm_delete_ent_{entity['entity_id']}")
+                if delete_col.button(i18n.tr('Permanently delete entity'), key=f"permanent_ent_{entity['entity_id']}", disabled=not confirm):
                     with db.get_connection() as conn:
                         conn.execute("DELETE FROM evidence_bundles WHERE relationship_id IN (SELECT relationship_id FROM relationships WHERE source_entity_id=? OR target_entity_id=?)", (entity["entity_id"], entity["entity_id"]))
                         conn.execute("DELETE FROM relationships WHERE source_entity_id=? OR target_entity_id=?", (entity["entity_id"], entity["entity_id"]))
@@ -1049,7 +1057,7 @@ def page_trash() -> None:
         for r in deleted_rels:
             with st.container(border=True):
                 st.markdown(f"**{r['sn']}** `[{r['type_name']}]` **{r['tn']}** · {r['relationship_id']}")
-                st.caption(f"Doc: {r['doc_id'] or 'Unassigned'} · Deleted: {r['deleted_at']}")
+                st.caption(i18n.tr('Doc: {v1} · Deleted: {deleted_at}', v1=r['doc_id'] or i18n.tr('Unassigned'), deleted_at=r['deleted_at']))
                 restore_col, delete_col = st.columns(2)
                 if restore_col.button(_t("trash.restore"), key=f"rst_rel_{r['relationship_id']}", type="primary"):
                     with db.get_connection() as conn:
@@ -1059,11 +1067,11 @@ def page_trash() -> None:
                 if delete_col.button(_t("trash.rel.permanent"), key=f"permanent_rel_{r['relationship_id']}", disabled=not confirm):
                     _purge([r["relationship_id"]])
     if deleted_profs:
-        st.subheader("Deleted Taxonomy Profiles")
+        st.subheader(i18n.tr('Deleted Taxonomy Profiles'))
         for p in deleted_profs:
             with st.container(border=True):
                 st.markdown(f"**{p['profile_id']} — {p['name']}**")
-                if st.button("Restore profile", key=f"rst_prof_{p['profile_id']}", type="primary"):
+                if st.button(i18n.tr('Restore profile'), key=f"rst_prof_{p['profile_id']}", type="primary"):
                     with db.get_connection() as conn:
                         db.restore_profile(conn, p["profile_id"])
                     safe_rerun()
@@ -1082,21 +1090,21 @@ def page_taxonomy_manager() -> None:
     with db.get_connection() as conn:
         profiles = db.list_profiles(conn)
     if not profiles:
-        st.error("No taxonomy profile found.")
+        st.error(i18n.tr('No taxonomy profile found.'))
         return
     names = {p["name"]: p["profile_id"] for p in profiles}
-    sel = st.selectbox("Active profile", list(names), key="taxonomy_profile")
+    sel = st.selectbox(i18n.tr('Active profile'), list(names), key="taxonomy_profile")
     profile_id = names[sel]
-    with st.expander("✏️ Edit / manage this profile", expanded=False):
+    with st.expander(i18n.tr('✏️ Edit / manage this profile'), expanded=False):
         current = next(p for p in profiles if p["profile_id"] == profile_id)
         with st.form(f"edit_profile_{profile_id}"):
-            p_name = st.text_input("Profile name", value=current["name"])
-            p_desc = st.text_area("Description", value=current["description"] or "")
-            p_active = st.checkbox("Active", value=bool(current["is_active"]))
+            p_name = st.text_input(i18n.tr('Profile name'), value=current["name"])
+            p_desc = st.text_area(i18n.tr('Description'), value=current["description"] or "")
+            p_active = st.checkbox(i18n.tr('Active'), value=bool(current["is_active"]))
             b1, b2, b3 = st.columns(3)
-            psave = b1.form_submit_button("Save profile", type="primary")
-            ptrash = b2.form_submit_button("Move to Trash")
-            pperm = b3.form_submit_button("Permanent delete")
+            psave = b1.form_submit_button(i18n.tr('Save profile'), type="primary")
+            ptrash = b2.form_submit_button(i18n.tr('Move to Trash'))
+            pperm = b3.form_submit_button(i18n.tr('Permanent delete'))
         if psave:
             with db.get_connection() as conn:
                 db.update_profile(conn, profile_id, p_name, p_desc, 1 if p_active else 0)
@@ -1113,9 +1121,9 @@ def page_taxonomy_manager() -> None:
             except ValueError as exc:
                 st.error(str(exc))
     with st.form("new_profile_form"):
-        n_name = st.text_input("Create new profile name")
-        n_desc = st.text_input("Description")
-        if st.form_submit_button("Create profile"):
+        n_name = st.text_input(i18n.tr('Create new profile name'))
+        n_desc = st.text_input(i18n.tr('Description'))
+        if st.form_submit_button(i18n.tr('Create profile')):
             if n_name.strip():
                 with db.get_connection() as conn:
                     conn.execute("INSERT INTO taxonomy_profiles (name, description, created_at) VALUES (?,?,?)", (n_name.strip(), n_desc.strip() or None, db.utc_now()))
@@ -1125,7 +1133,7 @@ def page_taxonomy_manager() -> None:
                     for nm, dsc, dr in db.DEFAULT_RELATIONSHIP_TYPES:
                         conn.execute("INSERT INTO relationship_types (profile_id,name,description,directed,is_default) VALUES (?,?,?,?,1)", (npid, nm, dsc, dr))
                 safe_rerun()
-    pack_tab, cat_tab, rel_tab, attr_tab, export_tab = st.tabs(["📦 Add from packs", "Entity Categories", "Relationship Types", "Custom Metadata", "Export"])
+    pack_tab, cat_tab, rel_tab, attr_tab, export_tab = st.tabs([i18n.tr('📦 Add from packs'), i18n.tr('Entity Categories'), i18n.tr('Relationship Types'), i18n.tr('Custom Metadata'), i18n.tr('Export')])
     with pack_tab:
         _render_taxonomy_packs(profile_id)
     with cat_tab:
@@ -1133,10 +1141,10 @@ def page_taxonomy_manager() -> None:
             categories = db.get_categories(conn, profile_id)
         cmap = {c["name"]: c["category_id"] for c in categories}
         with st.form("taxonomy_add_category"):
-            name = st.text_input("Category name")
-            desc = st.text_input("Description")
-            parent = st.selectbox("Parent (optional)", ["None"] + list(cmap))
-            add = st.form_submit_button("Add category", type="primary")
+            name = st.text_input(i18n.tr('Category name'))
+            desc = st.text_input(i18n.tr('Description'))
+            parent = st.selectbox(i18n.tr('Parent (optional)'), ["None"] + list(cmap))
+            add = st.form_submit_button(i18n.tr('Add category'), type="primary")
         if add and name.strip():
             with db.get_connection() as conn:
                 db.save_category(conn, profile_id=profile_id, name=name.strip(), description=desc.strip(), parent_id=cmap.get(parent))
@@ -1147,11 +1155,11 @@ def page_taxonomy_manager() -> None:
         with db.get_connection() as conn:
             rtypes = db.get_relationship_types(conn, profile_id)
         with st.form("taxonomy_add_relation_type"):
-            name = st.text_input("Relationship type name")
-            group = st.text_input("Group", value="General")
-            desc = st.text_input("Description")
-            directed = st.checkbox("Directed", value=True)
-            add = st.form_submit_button("Add type", type="primary")
+            name = st.text_input(i18n.tr('Relationship type name'))
+            group = st.text_input(i18n.tr('Group'), value="General")
+            desc = st.text_input(i18n.tr('Description'))
+            directed = st.checkbox(i18n.tr('Directed'), value=True)
+            add = st.form_submit_button(i18n.tr('Add type'), type="primary")
         if add and name.strip():
             with db.get_connection() as conn:
                 db.save_relationship_type(conn, profile_id=profile_id, group_name=group.strip(), name=name.strip(), description=desc.strip(), directed=1 if directed else 0)
@@ -1162,10 +1170,10 @@ def page_taxonomy_manager() -> None:
         with db.get_connection() as conn:
             attrs = db.get_attribute_definitions(conn, profile_id)
         with st.form("taxonomy_add_attribute"):
-            target = st.selectbox("Applies to", ["entities", "relationships"])
-            name = st.text_input("Attribute name")
-            dtype = st.selectbox("Data type", ["text", "integer", "decimal", "date", "boolean", "json"])
-            add = st.form_submit_button("Add metadata field", type="primary")
+            target = st.selectbox(i18n.tr('Applies to'), ["entities", "relationships"])
+            name = st.text_input(i18n.tr('Attribute name'))
+            dtype = st.selectbox(i18n.tr('Data type'), ["text", "integer", "decimal", "date", "boolean", "json"])
+            add = st.form_submit_button(i18n.tr('Add metadata field'), type="primary")
         if add and name.strip():
             with db.get_connection() as conn:
                 db.save_attribute_definition(conn, profile_id=profile_id, target_table=target, category_id=None, name=name.strip(), data_type=dtype, description="")
@@ -1179,7 +1187,7 @@ def page_taxonomy_manager() -> None:
             rts = [dict(r) for r in db.get_relationship_types(conn, profile_id)]
             ats = [dict(a) for a in db.get_attribute_definitions(conn, profile_id)]
         payload = {"format": "TextEncodeTaxonomy", "version": 1, "profile": prof, "categories": cats, "relationship_types": rts, "attribute_definitions": ats}
-        st.download_button("Download taxonomy JSON", data=json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8"), file_name=f"textencode_taxonomy_{profile_id}.json", mime="application/json")
+        st.download_button(i18n.tr('Download taxonomy JSON'), data=json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8"), file_name=f"textencode_taxonomy_{profile_id}.json", mime="application/json")
 
 # =====================================================================
 # NAVIGATION

@@ -1,5 +1,15 @@
 # Changelog
 
+## Stage 6c — Every page in English and Bengali; documentation for 1.0.0 (anvaya-1.0)
+
+- Bengali interface on every page: Projects, Documents, Manual Annotation, Relationships, Taxonomy, Trash and Recovery, Lexicon, Entity Catalogue, Candidate Review's remaining panels and the place-data tab. Labels, help text, messages, tab names and fixed choices are translated; names, passages and data stay as written. Numbers inside messages use Bengali digits in Bengali.
+- Phrasebook: `locales/phrases.bn.json`, read by `i18n.tr("English text", **values)`; English is the fallback. `tests/test_phrasebook.py` checks that every phrase has Bengali with the same placeholders, that no entry is unused and that the forbidden terms (পদার্থ, সত্তা, প্রেরণ) do not appear.
+- Terminology: the scope captions now say কর্পাস, and the JSON export note says পাঠপ্রমাণ, as in the glossary. "AI Candidate Review" is now "Candidate Review" everywhere.
+- Settings: the note that Bengali covered only some pages is removed.
+- Help: what goes online now lists World Historical Gazetteer, the context-layer sources and the map tiles (with how to turn them off), the files kept beside the database, and a seven-step workflow.
+- Requests to Wikidata and GeoNames identify themselves as ANVAYA/1.0.
+- Documentation: README rewritten for ANVAYA 1.0.0; new `docs/USER_GUIDE.md`, `docs/PRIVACY_AND_NETWORK.md`, `docs/DATA_MODEL.md` (schema 7) and `docs/REGRESSION_REPORT.md`; the earlier TextEncode roadmap, architecture, audit and data-model documents moved to `docs/archive/`.
+
 ## Stage 6b — Gazetteers and online layers (anvaya-gazetteers)
 
 - Reader: Previous page / page / Next page under the text, moving the same page as the box at the top; changing page from the bottom returns to the top of the new page.

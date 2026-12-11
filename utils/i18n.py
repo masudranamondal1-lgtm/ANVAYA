@@ -74,6 +74,34 @@ def t(key: str, lang: str | None = None, **values) -> str:
     return text
 
 
+@lru_cache(maxsize=None)
+def phrasebook(lang: str) -> dict[str, str]:
+    """English interface phrases and their translations (locales/phrases.<lang>.json), gettext-style:
+    the English text is the key, so English needs no file and a missing translation falls back to English."""
+    path = LOCALES / f"phrases.{lang}.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def tr(text: str, lang: str | None = None, **values) -> str:
+    """An interface phrase in the interface language. {name} placeholders are filled from values;
+    whole numbers get Bengali digits in Bengali."""
+    lang = lang or current_language()
+    out = text
+    if lang != DEFAULT_LANGUAGE:
+        out = phrasebook(lang).get(text)
+        if out is None:
+            MISSING.add(f"{lang}:phrase:{text}")
+            out = text
+    if values:
+        if lang == "bn":
+            values = {k: (num(v, lang) if isinstance(v, int) and not isinstance(v, bool) else v) for k, v in values.items()}
+        try:
+            out = out.format(**values)
+        except (KeyError, IndexError, ValueError):
+            out = text.format(**values)
+    return out
+
+
 def alt(key: str, lang: str | None = None, **values) -> str:
     """The same text in the other interface language."""
     return t(key, other_language(lang), **values)
