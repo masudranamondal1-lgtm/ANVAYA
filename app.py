@@ -922,6 +922,16 @@ def page_ai_review() -> None:
         st.success(st.session_state.pop("ai_review_flash"))
     if st.session_state.get("ai_review_flash_error"):
         st.warning(st.session_state.pop("ai_review_flash_error"))
+    with db.get_connection() as conn:
+        dup = entity_ops.linked_pending_count(conn, doc_id)
+    if dup:
+        d1, d2 = st.columns([3, 1.3], vertical_alignment="center")
+        d1.warning(t("review.dup.found", count=i18n.num(dup)))
+        if d2.button(t("review.dup.clear", count=i18n.num(dup)), key=f"clear_linked_{doc_id}", width="stretch"):
+            with db.get_connection() as conn:
+                n = entity_ops.clear_linked_pending(conn, doc_id)
+            st.session_state["ai_review_flash"] = t("review.dup.done", count=i18n.num(n))
+            st.rerun()
     views = ["Review by word (recommended)", "One by one", "Decisions & corrections"]
     view_keys = {"Review by word (recommended)": "by_word", "One by one": "each", "Decisions & corrections": "decisions"}
     view = st.segmented_control(t("review.view"), views, default=views[0], key="ai_review_view",

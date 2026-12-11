@@ -656,3 +656,20 @@ def clear_place_data(conn, entity_id) -> None:
     ensure_external_tables(conn)
     conn.execute("DELETE FROM entity_external_data WHERE entity_id = ? AND authority = 'wikidata'", (entity_id,))
     db.log_audit(conn, "entities", entity_id, "place_data_removed")
+
+
+_LINKED_PENDING = """FROM entity_candidates k WHERE k.doc_id = ? AND k.review_status = 'pending' AND EXISTS (
+    SELECT 1 FROM mentions m WHERE m.passage_id = k.passage_id AND m.deleted_at IS NULL
+    AND m.char_start < k.char_end AND m.char_end > k.char_start)"""
+
+
+def linked_pending_count(conn, doc_id) -> int:
+    """Pending suggestions whose text is already linked as a mention (left over from earlier runs)."""
+    return conn.execute("SELECT COUNT(*) " + _LINKED_PENDING, (doc_id,)).fetchone()[0]
+
+
+def clear_linked_pending(conn, doc_id) -> int:
+    """Remove those pending duplicates; linked mentions, accepted and rejected suggestions are untouched."""
+    n = conn.execute("DELETE " + _LINKED_PENDING.replace("FROM entity_candidates k", "FROM entity_candidates AS k"), (doc_id,)).rowcount
+    db.log_audit(conn, "entity_candidates", doc_id, "cleared_already_linked", new_value=str(n))
+    return n

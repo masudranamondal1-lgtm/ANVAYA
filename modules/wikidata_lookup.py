@@ -32,7 +32,7 @@ _TYPES = {
     "Institution": {"organization", "school", "college", "university", "company", "business", "hospital", "hindu temple", "temple",
                     "mosque", "church building", "political party", "government agency", "public university", "zamindari estate"},
     "Event": {"festival", "hindu festival", "event", "battle", "war", "public holiday", "religious festival"},
-    "Cultural": {"religion", "ritual", "music genre", "dance", "literary work", "novel", "tradition", "folk dance"},
+    "Cultural": {"religion", "ritual", "music genre", "dance", "tradition", "folk dance"},
     "Object": {"food", "dish", "tool", "vehicle", "boat", "garment", "musical instrument", "type of food or dish"},
 }
 # words in the English description, for items whose type says little (for example taxa: "species of bird")
@@ -46,6 +46,10 @@ _DESC = [
     ("Place", ("village in", "town in", "city in", "district of", "neighbourhood in", "neighborhood in", "census town in")),
     ("Person", ("indian writer", "bengali writer", "poet", "novelist", "politician", "actor", "deity")),
 ]
+# creative works and publications that merely share a name with the word: never treated as a match
+_WORK_TYPES = {"literary work", "book", "novel", "film", "feature film", "television series", "song", "single", "album",
+               "painting", "poem", "short story", "musical work", "musical composition", "play", "magazine", "newspaper",
+               "periodical", "web page", "version, edition or translation", "written work", "short film", "episode"}
 _SKIP_TYPES = {"wikimedia disambiguation page", "wikimedia category", "wikimedia template", "wikimedia list article",
                "family name", "given name", "male given name", "female given name", "unisex given name", "scholarly article",
                "wikimedia internal item"}
@@ -190,6 +194,20 @@ def lookup(words, *, db_path=None, fetch=None, progress=None) -> dict[str, dict]
 def cached(words, db_path=None) -> dict[str, dict]:
     cache = load_cache(db_path)
     return {w: cache[w] for w in words if w in cache}
+
+
+def useful_items(entry: dict | None) -> list[dict]:
+    """Items worth showing: their kind is known (recomputed, so older cached results improve too)
+    and they are not creative works that only share the name."""
+    out = []
+    for it in (entry or {}).get("items", []):
+        types = {t.lower() for t in it.get("types", [])}
+        if types & _WORK_TYPES:
+            continue
+        key = classify(it.get("types", []), it.get("description", ""))
+        if key:
+            out.append({**it, "category_key": key})
+    return out
 
 
 def agrees(item: dict, suggested_category_name: str | None) -> bool:

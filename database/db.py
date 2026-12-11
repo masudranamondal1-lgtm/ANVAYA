@@ -507,7 +507,10 @@ def bulk_save_candidates(conn, candidates):
     new_candidates = []
     for c in candidates:
         existing = conn.execute("SELECT 1 FROM entity_candidates WHERE passage_id = ? AND char_start = ? AND char_end = ?", (c["passage_id"], c["char_start"], c["char_end"])).fetchone()
-        if not existing:
+        # text the researcher has already linked (with or without its case ending) is never suggested again
+        linked = conn.execute("SELECT 1 FROM mentions WHERE passage_id = ? AND deleted_at IS NULL AND char_start < ? AND char_end > ?",
+                              (c["passage_id"], c["char_end"], c["char_start"])).fetchone()
+        if not existing and not linked:
             new_candidates.append((c["doc_id"], c["passage_id"], c["surface_form"], c["char_start"], c["char_end"], c["suggested_category_id"], c["confidence_score"], c["recognition_method"], c["contextual_evidence"], c["created_at"]))
     if new_candidates:
         conn.executemany("INSERT INTO entity_candidates (doc_id, passage_id, surface_form, char_start, char_end, suggested_category_id, confidence_score, recognition_method, contextual_evidence, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", new_candidates)

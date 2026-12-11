@@ -100,7 +100,7 @@ def _wikidata_panel(doc_id: str, groups, cat_name) -> None:
     missing = [w for w in words if w not in found]
     with st.container(border=True):
         c1, c2 = st.columns([3, 1.4], vertical_alignment="center")
-        matched = [w for w in words if found.get(w, {}).get("items")]
+        matched = [w for w in words if wikidata_lookup.useful_items(found.get(w))]
         c1.markdown(f"**Wikidata** · {t('review.wd.status', looked=i18n.num(len(found)), total=i18n.num(len(words)), matched=i18n.num(len(matched)))}")
         c1.caption(t("review.wd.privacy"))
         if missing and c2.button(t("review.wd.lookup", count=i18n.num(len(missing))), key=f"wd_lookup_{doc_id}", width="stretch"):
@@ -109,8 +109,9 @@ def _wikidata_panel(doc_id: str, groups, cat_name) -> None:
         agreeing = []
         for g in groups:
             entry = found.get(g["surface_form"])
-            if entry and entry["items"] and wikidata_lookup.agrees(entry["items"][0], cat_name.get(g["category_id"])):
-                agreeing.append((g, entry))
+            items = wikidata_lookup.useful_items(entry)
+            if items and wikidata_lookup.agrees(items[0], cat_name.get(g["category_id"])):
+                agreeing.append((g, {**entry, "items": items}))
         if agreeing:
             with st.expander(t("review.wd.bulk.title", count=i18n.num(len(agreeing)))):
                 _bulk_accept(doc_id, agreeing, cat_name)
@@ -215,12 +216,24 @@ def render_grouped(doc_id: str, profile_id: int, categories, min_conf: float) ->
                     f"<div class='anv-word' lang='bn'>{html.escape(form)}</div>"
                     f"<div class='anv-chips'>{''.join(chips)}<span class='anv-meta'>{html.escape(t('review.meta', count=i18n.num(g['n']), conf=round(g['confidence'] or 0, 2)))}</span></div></div>",
                     unsafe_allow_html=True)
+        if samples and samples[0]["contextual_evidence"]:
+            st.caption(samples[0]["contextual_evidence"])
+        for s_ in samples[:2]:
+            st.markdown(f"<div class='anv-example' lang='bn'>{_mark(s_['plain_text'], s_['char_start'], s_['char_end'])}</div>", unsafe_allow_html=True)
+        if len(samples) > 2:
+            with st.expander(t("review.more", count=i18n.num(min(len(samples), g["n"]) - 2))):
+                for s_ in samples[2:]:
+                    st.markdown(f"<div class='anv-example' lang='bn'>{_mark(s_['plain_text'], s_['char_start'], s_['char_end'])}</div>", unsafe_allow_html=True)
+        if g["n"] > len(samples):
+            st.caption(t("review.and_more", count=i18n.num(g["n"] - len(samples))))
+        st.markdown("<div class='anv-subhead'></div>", unsafe_allow_html=True)
         chosen_item = None
+        useful = wikidata_lookup.useful_items(wd)
         if wd is not None:
-            if wd["items"]:
-                options = ["none"] + [it["qid"] for it in wd["items"]]
-                by_q = {it["qid"]: it for it in wd["items"]}
-                default = 1 if wikidata_lookup.agrees(wd["items"][0], suggested) else 0
+            if useful:
+                options = ["none"] + [it["qid"] for it in useful]
+                by_q = {it["qid"]: it for it in useful}
+                default = 1 if wikidata_lookup.agrees(useful[0], suggested) else 0
 
                 def _fmt(q):
                     if q == "none":
@@ -302,18 +315,6 @@ def render_grouped(doc_id: str, profile_id: int, categories, min_conf: float) ->
                 st.rerun()
             except ValueError as exc:
                 st.error(str(exc))
-        st.markdown(f"<div class='anv-subhead'>{html.escape(i18n.term('sentence', first_use=False))} · {html.escape(t('review.examples'))}</div>",
-                    unsafe_allow_html=True)
-        if samples and samples[0]["contextual_evidence"]:
-            st.caption(samples[0]["contextual_evidence"])
-        for s_ in samples[:2]:
-            st.markdown(f"<div class='anv-example' lang='bn'>{_mark(s_['plain_text'], s_['char_start'], s_['char_end'])}</div>", unsafe_allow_html=True)
-        if len(samples) > 2:
-            with st.expander(t("review.more", count=i18n.num(min(len(samples), g["n"]) - 2))):
-                for s_ in samples[2:]:
-                    st.markdown(f"<div class='anv-example' lang='bn'>{_mark(s_['plain_text'], s_['char_start'], s_['char_end'])}</div>", unsafe_allow_html=True)
-        if g["n"] > len(samples):
-            st.caption(t("review.and_more", count=i18n.num(g["n"] - len(samples))))
 
 
 def render_decisions(doc_id: str, profile_id: int) -> None:

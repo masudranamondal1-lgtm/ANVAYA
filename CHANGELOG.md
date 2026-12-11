@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0 (in progress) - stage 4b fixes: cleaner review queue, better Wikidata matches
+
+- Recognition never suggests text you have already linked (with or without its case ending). Previously a word linked as নীলকুঠি was suggested again as নীলকুঠির on the next run: on Ichhamati about a quarter of the pending queue (395 of 1,614) repeated linked text.
+- Candidate Review shows how many old pending suggestions repeat linked text and removes them with one click (linked mentions, accepted and rejected suggestions untouched; recorded in the audit log).
+- Wikidata: books, films, songs and other works that only share the name are no longer offered as matches, and items whose kind is unknown are not shown; this also applies to results already looked up.
+- The review card again shows the examples directly under the word, before the Wikidata match and the decision.
+
 ## 1.0.0 (in progress) - stage 4c: Entity Catalogue
 
 - Entity Catalogue: the seven tabs are kept with shorter names (Catalogue, Profile, Variants and merge, Place data, Add, By document, Identifiers). The catalogue table shows name, category (in its category colour), mentions, documents, written forms and the suggest switch; internal IDs are no longer shown in the table (they stay available in the side panel and the Profile).
