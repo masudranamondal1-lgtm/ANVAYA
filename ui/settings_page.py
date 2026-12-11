@@ -47,6 +47,29 @@ def render_settings():
         _save()
         st.rerun()
     st.divider()
+    st.subheader(t("settings.whg"))
+    st.caption(t("settings.whg.about"))
+    current = st.session_state.get("whg_token", "")
+    with st.form("settings_whg"):
+        token = st.text_input(t("settings.whg.token"), value="", type="password",
+                              placeholder=t("settings.whg.saved") if current else t("settings.whg.placeholder"))
+        a, b = st.columns(2)
+        save = a.form_submit_button(t("common.save"), type="primary")
+        clear = b.form_submit_button(t("settings.whg.clear"), disabled=not current)
+    if save and token.strip():
+        cleaned = app_settings._clean({"whg_token": token}).get("whg_token", "")
+        if not cleaned:
+            st.error(t("settings.whg.invalid"))
+        else:
+            st.session_state.whg_token = cleaned
+            _save()
+            st.success(t("settings.whg.done"))
+    if clear:
+        st.session_state.whg_token = ""
+        _save()
+        st.rerun()
+    st.caption(t("settings.whg.status.on") if st.session_state.get("whg_token") else t("settings.whg.status.off"))
+    st.divider()
     st.subheader(t("settings.reading"))
     col1, col2, col3 = st.columns(3)
     with col1: font_size = st.slider(t("settings.font_size"), 0.8, 1.5, float(st.session_state.get("reading_font_size", 1.15)), 0.05)
@@ -60,7 +83,7 @@ def render_settings():
         st.rerun()
 
     def _reset():
-        keep = ("language", "bilingual_terms", "wikidata_autolookup")
+        keep = ("language", "bilingual_terms", "wikidata_autolookup", "whg_token")
         st.session_state.update({k: v for k, v in app_settings.DEFAULTS.items() if k not in keep})
         _save()
 

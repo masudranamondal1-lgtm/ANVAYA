@@ -218,6 +218,8 @@ def render(place_rows: list[dict]) -> None:
     for l in all_layers:
         _layer_card(l, places)
     st.divider()
+    from ui import gazetteer_view
+    gazetteer_view.online_sources(place_rows)
     _import_form()
     st.caption(t("dm.boundary.caution"))
 

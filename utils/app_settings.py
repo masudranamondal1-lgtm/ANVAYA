@@ -17,6 +17,7 @@ DEFAULTS: dict[str, Any] = {
     "language": "en",
     "bilingual_terms": True,
     "wikidata_autolookup": False,
+    "whg_token": "",
     "reading_font_size": 1.15,
     "reading_line_height": 1.8,
     "reading_width": 800,
@@ -53,6 +54,9 @@ def _clean(data: dict[str, Any]) -> dict[str, Any]:
             out[key] = value if isinstance(value, bool) else True
         elif key == "wikidata_autolookup":
             out[key] = value if isinstance(value, bool) else False
+        elif key == "whg_token":
+            token = str(value or "").strip()
+            out[key] = token if len(token) <= 200 and all(c.isalnum() or c in "-_.:" for c in token) else ""
         else:
             try:
                 low, high = _LIMITS[key]

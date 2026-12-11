@@ -104,3 +104,42 @@ def test_a_selection_that_does_not_match_saves_nothing(tmp_path):
     assert at.error and not at.button
     with db.get_connection(path) as c:
         assert c.execute("SELECT COUNT(*) FROM mentions").fetchone()[0] == 0
+
+
+def test_bottom_page_controls_move_the_page(tmp_path):
+    """Previous / page / Next under the text change the same page as the box at the top."""
+    from streamlit.testing.v1 import AppTest
+    from database import db
+    from modules import parser
+    path = tmp_path / "textencode.db"
+    db.init_db(path)
+    src = "# শিরোনাম\n\n" + "\n\n".join(f"অনুচ্ছেদ {i}।" for i in range(1, 61)) + "\n"
+    with db.get_connection(path) as c:
+        doc = db.save_document(c, title="দীর্ঘ", original_filename="l.md", source_text=src, passages=parser.parse_markdown(src), corpus_id=1)
+    script = f'''
+import sys, pathlib, streamlit as st
+sys.path.insert(0, r"{ROOT}")
+from database import db
+db.DB_PATH = pathlib.Path(r"{path}")
+st.session_state["_settings_loaded"] = True
+_pages = []
+st.Page = lambda fn, title=None, **kw: _pages.append((title, fn))
+class _Nav:
+    def run(self):
+        dict(_pages)["Reader"]()
+st.navigation = lambda *a, **k: _Nav()
+exec(compile(open(r"{ROOT / 'app.py'}", encoding="utf-8").read(), "app.py", "exec"))
+'''
+    at = AppTest.from_string(script, default_timeout=90)
+    at.run()
+    assert not at.exception
+    top, bottom = f"reader_page_{doc}", f"reader_page_bottom_{doc}"
+    assert at.session_state[top] == 1 and at.number_input(key=bottom).value == 1
+    assert at.button(key=f"reader_prev_{doc}").disabled
+    at.button(key=f"reader_next_{doc}").click().run()
+    assert at.session_state[top] == 2 and at.number_input(key=bottom).value == 2
+    at.number_input(key=bottom).set_value(3).run()
+    assert at.session_state[top] == 3 and at.number_input(key=top).value == 3
+    assert at.button(key=f"reader_next_{doc}").disabled                 # 61 passages, 25 per page: 3 pages
+    at.button(key=f"reader_prev_{doc}").click().run()
+    assert at.session_state[top] == 2

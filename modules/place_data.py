@@ -89,6 +89,8 @@ def summarise(ent, names) -> dict:
         "population": int(float(pop["amount"])) if pop else None,
         "geonames_id": next((v for v in _claims(ent, "P1566") if isinstance(v, str)), None),
         "osm_relation": next((v for v in _claims(ent, "P402") if isinstance(v, str)), None),
+        "wof_id": next((v for v in _claims(ent, "P6766") if isinstance(v, str)), None),
+        "tgn_id": next((v for v in _claims(ent, "P1667") if isinstance(v, str)), None),
         "wikipedia_bn": sitelinks.get("bnwiki", {}).get("title"),
         "wikipedia_en": sitelinks.get("enwiki", {}).get("title"),
     }

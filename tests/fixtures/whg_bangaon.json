@@ -1,0 +1,207 @@
+{
+ "_note": "Real responses from whgazetteer.org (2026-12-12), trimmed: POST /reconcile for 'বনগাঁ' (countries IN) and GET /entity/place:gn:1277324/api. No token stored.",
+ "reconcile": {
+  "q0": {
+   "result": [
+    {
+     "id": "place:osm:n1731369807",
+     "name": "Bangaon",
+     "score": 100,
+     "match": false,
+     "namespace": "osm",
+     "alt_names": [
+      "邦格阿奥恩",
+      "বনগাঁ",
+      "Бангаон",
+      "bangaon"
+     ],
+     "ccodes": [
+      "IN"
+     ],
+     "repr_point": [
+      88.831777,
+      23.043465
+     ],
+     "description": "Country: IN",
+     "has_geom": false,
+     "wikipedia": [],
+     "place_types": [
+      {
+       "identifier": "city",
+       "label": "osm"
+      }
+     ],
+     "type": [
+      {
+       "id": "https://whgazetteer.org/static/whg_schema.jsonld#Place",
+       "name": "Place"
+      }
+     ],
+     "confidence": 100.0
+    },
+    {
+     "id": "place:wd:Q622612",
+     "name": "Bangaon",
+     "score": 100,
+     "match": false,
+     "namespace": "wd",
+     "alt_names": [
+      "বনগাঁও",
+      "Bongaon",
+      "বনগাঁ",
+      "bongaon",
+      "bangaon"
+     ],
+     "ccodes": [
+      "IN"
+     ],
+     "repr_point": [
+      88.831777,
+      23.043465
+     ],
+     "description": "Country: IN",
+     "has_geom": false,
+     "wikipedia": [
+      {
+       "lang": "en",
+       "url": "https://en.wikipedia.org/wiki/Bangaon"
+      }
+     ],
+     "place_types": [
+      {
+       "identifier": "Q18918041",
+       "label": "wikidata"
+      },
+      {
+       "identifier": "Q1549591",
+       "label": "wikidata"
+      }
+     ],
+     "type": [
+      {
+       "id": "https://whgazetteer.org/static/whg_schema.jsonld#Place",
+       "name": "Place"
+      }
+     ],
+     "confidence": 100.0
+    },
+    {
+     "id": "place:gn:1277324",
+     "name": "Bangaon",
+     "score": 100,
+     "match": false,
+     "namespace": "gn",
+     "alt_names": [
+      "বনগাঁও",
+      "বনগাঁ",
+      "Bongaon",
+      "bongaon",
+      "bangaon"
+     ],
+     "ccodes": [
+      "IN"
+     ],
+     "repr_point": [
+      88.83084,
+      23.04553
+     ],
+     "description": "Country: IN",
+     "has_geom": false,
+     "wikipedia": [],
+     "place_types": [
+      {
+       "identifier": "PPL",
+       "label": "P"
+      }
+     ],
+     "type": [
+      {
+       "id": "https://whgazetteer.org/static/whg_schema.jsonld#Place",
+       "name": "Place"
+      }
+     ],
+     "confidence": 100.0
+    }
+   ],
+   "variants_used": [],
+   "derived_forms": [],
+   "namespaces_searched": [
+    "gn",
+    "osm",
+    "wd",
+    "whg"
+   ],
+   "namespaces_excluded": [
+    "gb"
+   ]
+  }
+ },
+ "record": {
+  "@context": "https://raw.githubusercontent.com/LinkedPasts/linked-places/master/linkedplaces-context-v1.1.jsonld",
+  "type": "Feature",
+  "properties": {
+   "title": "Bangaon",
+   "ccodes": [
+    "IN"
+   ],
+   "source_id": "gn:1277324"
+  },
+  "@id": "https://w3id.org/whg/id/place:gn:1277324",
+  "names": [
+   {
+    "toponym": "邦格阿奥恩",
+    "lang": "zh"
+   },
+   {
+    "toponym": "বনগাঁও",
+    "lang": "bpy"
+   },
+   {
+    "toponym": "বনগাঁ",
+    "lang": "bn"
+   },
+   {
+    "toponym": "बानगावं",
+    "lang": "new"
+   },
+   {
+    "toponym": "Бангаон",
+    "lang": "ru"
+   },
+   {
+    "toponym": "Bangaon"
+   },
+   {
+    "toponym": "Bongaon"
+   }
+  ],
+  "types": [
+   {
+    "identifier": "PPL",
+    "label": "P",
+    "sourceLabel": "P.PPL",
+    "aat_ids": []
+   }
+  ],
+  "geometry": {
+   "type": "Point",
+   "coordinates": [
+    88.83084,
+    23.04553
+   ]
+  },
+  "links": [],
+  "descriptions": [],
+  "depictions": [],
+  "relations": [],
+  "when": {},
+  "attribution": {
+   "id": "gn",
+   "name": "GeoNames",
+   "citation_text": "GeoNames geographical database, Unxos GmbH.",
+   "license__spdx_id": "CC-BY-4.0",
+   "license__label": "Creative Commons Attribution 4.0 International",
+   "redistributable": true
+  }
+ }
+}

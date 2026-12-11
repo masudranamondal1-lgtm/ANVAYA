@@ -11,7 +11,7 @@ import streamlit as st
 from database import db
 from modules import spatial
 from modules import figures
-from ui import charts, components, deepmap_view, layers_view, tokens
+from ui import charts, components, deepmap_view, gazetteer_view, layers_view, tokens
 from utils import i18n
 
 
@@ -73,8 +73,8 @@ def render(scoped_docs: list, profile_id: int) -> None:
                            {"label": t("spatial.m.located"), "value": sum(r["has_point"] or r["has_shape"] for r in rows)},
                            {"label": t("spatial.m.shapes"), "value": sum(r["has_shape"] for r in rows)},
                            {"label": t("spatial.m.missing"), "value": sum(not (r["has_point"] or r["has_shape"]) for r in rows)}], per_row=4)
-    map_tab, data_tab, layers_tab = st.tabs([t("spatial.tab.map"), t("spatial.tab.places"), t("spatial.tab.layers")],
-                                             key="sp_tabs", on_change="rerun")
+    map_tab, data_tab, layers_tab, gaz_tab = st.tabs([t("spatial.tab.map"), t("spatial.tab.places"), t("spatial.tab.layers"),
+                                                      t("spatial.tab.gazetteers")], key="sp_tabs", on_change="rerun")
     with map_tab:
         built = deepmap_view.render_map(rows, scoped_docs, theme_name)
         shown = built["rows"]
@@ -91,6 +91,9 @@ def render(scoped_docs: list, profile_id: int) -> None:
 
     with layers_tab:
         layers_view.render(rows)
+
+    with gaz_tab:
+        gazetteer_view.render(rows)
 
     with data_tab:
         st.caption(t("spatial.places.note"))

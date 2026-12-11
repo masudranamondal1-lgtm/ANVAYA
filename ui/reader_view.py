@@ -75,6 +75,7 @@ export default function(component) {
     btn.style.top = (rect.bottom - box.top + 6) + 'px';
     btn.style.display = 'block';
   }
+  if (data.top && !data.focus) setTimeout(() => wrap.scrollIntoView({ block: 'start', behavior: 'smooth' }), 100);
   if (data.focus) {
     const el = wrap.querySelector(`[data-pid="${CSS.escape(data.focus)}"]`);
     if (el) { el.classList.add('anv-focus'); setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150); }
@@ -136,14 +137,15 @@ def page_html(passages: list[dict], spans_by_pid: dict[str, list[dict]], numbers
     return "<div class='anv-book'>" + "".join(rows) + "</div>"
 
 
-def render(passages, spans_by_pid, numbers, *, theme_name, font_size, line_height, width, label, key, focus=None, events=None) -> Any:
+def render(passages, spans_by_pid, numbers, *, theme_name, font_size, line_height, width, label, key, focus=None, events=None, scroll_top=False) -> Any:
     """Draw the page; returns the selection {pid, start, end, text} when Annotate is pressed, else None.
     focus: a passage id to scroll to and mark. events: a dict that receives {'place': entity_id} when a place is clicked."""
     c = tokens.tokens(theme_name)
     vars_ = {"--anv-text": c["text"], "--anv-muted": c["muted"], "--anv-hl": c["highlight"], "--anv-ochre": c["ochre"],
              "--anv-card": c["card"], "--anv-rule": c["rule_strong"], "--anv-accent": c["accent"], "--anv-on-accent": c["on_accent"],
              "--anv-size": f"{font_size}rem", "--anv-lh": str(line_height), "--anv-width": f"{int(width)}px"}
-    result = _component()(data={"html": page_html(passages, spans_by_pid, numbers), "vars": vars_, "label": label, "focus": focus or ""},
+    result = _component()(data={"html": page_html(passages, spans_by_pid, numbers), "vars": vars_, "label": label, "focus": focus or "",
+                                "top": bool(scroll_top)},
                           key=key, on_selected_change=lambda: None, on_place_change=lambda: None)
     if events is not None and getattr(result, "place", None):
         events["place"] = result.place

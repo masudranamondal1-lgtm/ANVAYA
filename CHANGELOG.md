@@ -1,5 +1,19 @@
 # Changelog
 
+## Stage 6b — Gazetteers and online layers (anvaya-gazetteers)
+
+- Reader: Previous page / page / Next page under the text, moving the same page as the box at the top; changing page from the bottom returns to the top of the new page.
+- Settings: a World Historical Gazetteer API token (from the WHG profile page, after signing in with ORCID), kept in the settings file beside the database and sent only to whgazetteer.org with the researcher's own lookups.
+- Spatial Analysis → Gazetteers tab:
+  - WHG matching (Reconciliation API): chosen places with countries, an optional circle round each place's current location and an optional period, in batches of 50, one retry after a "too many requests" answer. Candidates are listed with source, country, score and distance from the place's location; "No match" is the default; nothing is saved until Save. Saving fetches the WHG record and stores its identifier, the source's own identifier (Wikidata, GeoNames, OpenStreetMap or TGN; never a second Wikidata ID), a snapshot, the Bengali, English and untagged names if chosen, and its location only for places that have none (marked historical). Parsing was written against real WHG responses.
+  - Identifiers listed by Wikidata: GeoNames, OpenStreetMap, Who's On First (P6766) and Getty TGN (P1667) identifiers offered for confirmation; older Wikidata records can be refreshed to read the new ones.
+- Spatial Analysis → Layers → Add a layer from an online source, for the area round the located places (adjustable margin):
+  - OpenStreetMap through Overpass: rivers, water bodies, settlements, ghats and ferries, markets, places of worship, historic sites, forests, main roads, railways; one request per click; areas over about 165 × 165 km refused; ODbL attribution recorded.
+  - geoBoundaries (gbOpen) ADM1–ADM3 for India and neighbouring countries, with the licence and source recorded per layer.
+  - Natural Earth (public domain, 1:10 million): rivers, lakes, coastline, countries as India claims them (Natural Earth's India point of view, not the Survey of India boundary), states, populated places. Features are kept when any part meets the area.
+- New authorities (data, not schema): WHG, OpenStreetMap, Who's On First, Getty TGN.
+- Tests: `tests/test_gazetteers.py` (with trimmed real WHG responses in `tests/fixtures/whg_bangaon.json`), Reader paging test.
+
 ## Stage 6a — Deep map (anvaya-deepmap)
 
 - Database version 7 (approved): two new tables, `map_layers` (name, kind, source and query, licence, attribution, historical period, style, order, Trash) and `layer_features` (geometry, properties, period, certainty, researcher-confirmed link to an entity). Opening an older database makes a verified backup first, then upgrades it in one transaction.

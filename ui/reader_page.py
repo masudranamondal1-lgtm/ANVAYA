@@ -199,7 +199,8 @@ def render() -> None:
                              line_height=st.session_state.get("reading_line_height", 1.8),
                              width=st.session_state.get("reading_width", 800),
                              label=t("reader.annotate.button"), key=f"reader_view_{doc_id}_{int(page)}",
-                             focus=goto["pid"] if goto and goto.get("doc") == doc_id else None, events=events)
+                             focus=goto["pid"] if goto and goto.get("doc") == doc_id else None, events=events,
+                             scroll_top=st.session_state.pop("reader_scroll_top", False))
     if events.get("place"):
         st.session_state["sp_selected"] = events["place"]
         st.session_state["sp_focus_entity"] = events["place"]
@@ -210,3 +211,26 @@ def render() -> None:
     first, last = passages[0], passages[-1]
     st.caption(t("reader.footer", first=number_labels.get(first["passage_id"], "–"), last=number_labels.get(last["passage_id"], "–"),
                  total=i18n.num(len(numbers))))
+    _bottom_pager(doc_id, int(page), pages)
+
+
+def _go_to(doc_id: str, value: int) -> None:
+    """Page change from the bottom controls: move the top page box too, and return to the top of the text."""
+    st.session_state[f"reader_page_{doc_id}"] = value
+    st.session_state["reader_scroll_top"] = True
+
+
+def _bottom_pager(doc_id: str, page: int, pages: int) -> None:
+    """Previous / page / Next under the text, the same page as the box at the top."""
+    if pages <= 1:
+        return
+    t = i18n.t
+    key = f"reader_page_bottom_{doc_id}"
+    st.session_state[key] = page                       # follows the top box (this widget is drawn after it)
+    a, b, c = st.columns([1.2, 1.4, 1.2], vertical_alignment="bottom")
+    a.button(t("reader.prev"), key=f"reader_prev_{doc_id}", icon=":material/chevron_left:", width="stretch", disabled=page <= 1,
+             on_click=_go_to, args=(doc_id, page - 1))
+    b.number_input(t("reader.page", pages=i18n.num(pages)), min_value=1, max_value=pages, step=1, key=key,
+                   on_change=lambda: _go_to(doc_id, int(st.session_state[key])))
+    c.button(t("reader.next"), key=f"reader_next_{doc_id}", icon=":material/chevron_right:", icon_position="right", width="stretch",
+             disabled=page >= pages, on_click=_go_to, args=(doc_id, page + 1))
