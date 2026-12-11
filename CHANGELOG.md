@@ -1,5 +1,17 @@
 # Changelog
 
+## Stage 6a — Deep map (anvaya-deepmap)
+
+- Database version 7 (approved): two new tables, `map_layers` (name, kind, source and query, licence, attribution, historical period, style, order, Trash) and `layer_features` (geometry, properties, period, certainty, researcher-confirmed link to an entity). Opening an older database makes a verified backup first, then upgrades it in one transaction.
+- Layers tab: import GeoJSON, CSV (latitude/longitude or WKT), KML/KMZ, GPX, zipped Shapefile (pyshp) or GeoPackage, read locally. Projected files are refused with a message on converting them; external entities in XML are not resolved. Each layer records whether it is historical (with its period) or present-day, its source, licence and attribution; it can be shown or hidden, coloured, made transparent, reordered, edited, downloaded as GeoJSON and moved to Trash (restore or permanent delete there, after a backup).
+- Linking layer features to places: chosen in a table, or suggested where names match exactly (aliases, transliteration, nukta forms and case ignored; a name matching two places is never guessed); nothing is linked until applied; every link is audited.
+- Deep map on the Map tab: read the map with one document and a story slider (passage range); narrative path in reading order (pale to dark, repeats collapsed; the route is also listed with passage numbers); places mentioned together as arcs; a heat surface of mentions; rings round places whose location is approximate, historical or unverified; the researcher's layers; notes and testimonies.
+- Notes pinned to places: note, oral testimony, archival source, field visit or image, with period, citation and an optional image (kept in `anvaya_media/` beside the database).
+- Clicking a place shows the passages that name it (each opens the Reader at that passage, marked), its notes, and the historical or present-day records linked to it. Clicking a highlighted place in the Reader opens it on the map.
+- Map images now include the researcher's layers beneath the places, the narrative path with arrows, dashed or ringed uncertain locations, and every layer's attribution. A caution about the Survey of India boundary is shown wherever maps are exported.
+- Export: Linked Places format (JSON-LD), the format World Historical Gazetteer accepts, with names and languages, category, certainty, authority links and citing documents, plus checks (places without an authority link, base identifier).
+- requirements.txt: pyshp>=2.3. Tests: `tests/test_deepmap.py`.
+
 ## Stage 5c — Charts, maps and network images (anvaya-visuals)
 
 - Every chart can be downloaded as PNG or JPEG (200 dpi, white background, title, subtitle and source line). Images are drawn only when a button is clicked.

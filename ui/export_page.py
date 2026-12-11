@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 
 import streamlit as st
 
@@ -119,6 +120,58 @@ def render(documents: list, document_label) -> None:
         show_checks(findings)
         if json.loads(text).get("features"):
             _ready("exp_geo", text.encode("utf-8"), "anvaya_places.geojson", "application/geo+json", t("export.dl.geo"))
+        st.divider()
+        _lpf(documents)
+
+
+def _lpf(documents) -> None:
+    """Linked Places format, the upload format of World Historical Gazetteer."""
+    from modules import deepmap, spatial
+    t = i18n.t
+    st.markdown(f"**{t('export.lpf.title')}**")
+    st.markdown(t("export.lpf.about"))
+    base = st.text_input(t("export.lpf.base"), value=st.session_state.get("lpf_base", "urn:anvaya:place:"), key="lpf_base",
+                         help=t("export.lpf.base.help"))
+    only_located = st.toggle(t("export.lpf.located"), value=True, key="lpf_located")
+    with db.get_connection() as conn:
+        rows = conn.execute("""SELECT e.entity_id, c.name AS category_name, e.latitude, e.geometry_json,
+                                      (SELECT COUNT(*) FROM entity_identifiers i WHERE i.entity_id = e.entity_id AND i.match_status = 'accepted') AS links,
+                                      (SELECT COUNT(*) FROM mentions m WHERE m.entity_id = e.entity_id AND m.deleted_at IS NULL) AS mentions
+                               FROM entities e JOIN entity_categories c ON c.category_id = e.category_id WHERE e.deleted_at IS NULL""").fetchall()
+        places = [r for r in rows if spatial.is_place(r["category_name"]) and r["mentions"]]
+        if only_located:
+            places = [r for r in places if r["latitude"] is not None or r["geometry_json"]]
+        titles = {d["doc_id"]: d["title"] for d in documents}
+        findings = [("info", "lpf.count", {"count": len(places)})]
+        unlinked = sum(1 for r in places if not r["links"])
+        if unlinked:
+            findings.append(("warn", "lpf.unlinked", {"count": unlinked}))
+        unlocated = sum(1 for r in places if r["latitude"] is None and not r["geometry_json"])
+        if unlocated:
+            findings.append(("info", "lpf.unlocated", {"count": unlocated}))
+        if not base.strip() or not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", base.strip()):
+            findings.append(("warn", "lpf.base_bad", {}))
+        show_checks(findings)
+        if places:
+            ids = [r["entity_id"] for r in places]
+
+            def make():
+                c = conn_factory()
+                try:
+                    return json.dumps(deepmap.linked_places(c, ids, base_uri=base.strip(), doc_titles=titles),
+                                      ensure_ascii=False, indent=1).encode("utf-8")
+                finally:
+                    c.close()
+            st.download_button(t("export.dl.lpf"), data=make, file_name="anvaya_places_lpf.json", mime="application/ld+json",
+                               type="primary", key="exp_lpf_dl", on_click="ignore")
+
+
+def conn_factory():
+    """A connection for deferred downloads (the data is read when the button is clicked)."""
+    import sqlite3
+    conn = sqlite3.connect(db.DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
 
 
 def _size(data: bytes) -> str:

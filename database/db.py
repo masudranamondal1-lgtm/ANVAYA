@@ -12,7 +12,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 DB_PATH = Path(__file__).resolve().parent.parent / "textencode.db"
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 class DuplicateDocumentError(Exception):
     def __init__(self, existing_doc_id: str):
@@ -135,6 +135,10 @@ _BASE_SCHEMA = """
             CREATE TABLE IF NOT EXISTS audit_log (log_id INTEGER PRIMARY KEY AUTOINCREMENT, record_type TEXT NOT NULL, record_id TEXT NOT NULL, operation TEXT NOT NULL, old_value TEXT, new_value TEXT, timestamp TEXT NOT NULL, origin TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS external_authorities (authority_id INTEGER PRIMARY KEY AUTOINCREMENT, provider_name TEXT NOT NULL UNIQUE, namespace TEXT NOT NULL, base_uri TEXT, enabled INTEGER DEFAULT 1, attribution TEXT, created_at TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS entity_identifiers (identifier_id INTEGER PRIMARY KEY AUTOINCREMENT, entity_id TEXT NOT NULL REFERENCES entities(entity_id) ON DELETE CASCADE, authority_id INTEGER NOT NULL REFERENCES external_authorities(authority_id), external_identifier TEXT NOT NULL, external_uri TEXT, external_label TEXT, match_status TEXT DEFAULT 'accepted', researcher_note TEXT, accepted_at TEXT, UNIQUE(entity_id, authority_id, external_identifier));
+            CREATE TABLE IF NOT EXISTS map_layers (layer_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'vector', source TEXT NOT NULL DEFAULT 'file', source_detail TEXT, licence TEXT, attribution TEXT, description TEXT, period_start TEXT, period_end TEXT, style_json TEXT, sort_order INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT, deleted_at TEXT DEFAULT NULL);
+            CREATE TABLE IF NOT EXISTS layer_features (feature_id INTEGER PRIMARY KEY AUTOINCREMENT, layer_id INTEGER NOT NULL REFERENCES map_layers(layer_id) ON DELETE CASCADE, name TEXT, geometry_json TEXT NOT NULL, properties_json TEXT, entity_id TEXT REFERENCES entities(entity_id) ON DELETE SET NULL, valid_from TEXT, valid_to TEXT, certainty TEXT, created_at TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS idx_layer_features_layer ON layer_features(layer_id);
+            CREATE INDEX IF NOT EXISTS idx_layer_features_entity ON layer_features(entity_id);
             CREATE TABLE IF NOT EXISTS reconciliation_candidates (candidate_id INTEGER PRIMARY KEY AUTOINCREMENT, entity_id TEXT NOT NULL REFERENCES entities(entity_id) ON DELETE CASCADE, authority_id INTEGER NOT NULL REFERENCES external_authorities(authority_id), external_identifier TEXT NOT NULL, external_uri TEXT, external_label TEXT, external_description TEXT, alternative_names TEXT, search_query TEXT, review_status TEXT DEFAULT 'suggested', created_at TEXT NOT NULL);
 """
 

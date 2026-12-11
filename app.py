@@ -20,7 +20,7 @@ import pydeck as pdk
 from database import db
 from modules import parser, exporter, ai_recognizer, text_analysis, wikidata_lookup
 from modules.bengali_nlp import span_editor
-from ui import theme, components, decorations, settings_page, help_page, dashboard_page, reader_page, nav, spatial_view, network_view, export_page, text_analysis_page, entity_catalogue, relationship_manager, review_queue, lexicon_page, place_data_tab
+from ui import theme, components, decorations, settings_page, help_page, dashboard_page, reader_page, nav, spatial_view, network_view, export_page, text_analysis_page, layers_view, entity_catalogue, relationship_manager, review_queue, lexicon_page, place_data_tab
 from database import entity_ops, repair as data_repair, lexicon as lexicon_store
 from utils import app_settings, i18n, version as app_version
 from ui import bengali_text, tokens
@@ -955,8 +955,10 @@ def page_trash() -> None:
                    (SELECT COUNT(*) FROM documents d JOIN corpora c ON c.corpus_id = d.corpus_id WHERE c.project_id = p.project_id) AS documents
             FROM projects p WHERE p.deleted_at IS NOT NULL ORDER BY p.deleted_at DESC""")]
     if not deleted_docs and not deleted_entities and not deleted_rels and not deleted_profs and not deleted_projects:
-        render_empty("Trash is empty.")
+        if not layers_view.trash_section():
+            render_empty("Trash is empty.")
         return
+    layers_view.trash_section()
     if deleted_projects:
         st.subheader("Deleted Projects")
         for project in deleted_projects:

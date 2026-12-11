@@ -8,7 +8,8 @@ import streamlit as st
 
 from database import db, entity_ops
 from modules.bengali_nlp import variants as name_variants
-from ui import components, reader_view, tokens
+from ui import nav, components, reader_view, tokens
+from modules import spatial
 from utils import app_settings, i18n
 
 PAGE_SIZE = 25
@@ -116,6 +117,10 @@ def render() -> None:
         return
     labels = {f"{d['doc_id']} — {d['title']}": d["doc_id"] for d in documents}
     keys = list(labels)
+    goto = st.session_state.pop("reader_goto", None)
+    if goto and goto.get("doc") in labels.values():
+        st.session_state["selected_doc"] = goto["doc"]
+        st.session_state.pop("reader_document", None)            # let the document picker follow the jump
     previous = st.session_state.get("selected_doc")
     index = next((i for i, k in enumerate(keys) if labels[k] == previous), 0)
     focus = bool(st.session_state.get("reader_focus", False))
@@ -180,16 +185,26 @@ def render() -> None:
         for m in mentions:
             if m["category"] and m["category"] not in wanted:
                 continue
+            place = spatial.is_place(m["category"])
             card = f"{m['canonical_name']}\n{i18n.category(m['category'])}\n{t('reader.card.mentions', count=i18n.num(m['total']))}"
+            if place:
+                card += "\n" + t("reader.card.map")
             spans.setdefault(m["passage_id"], []).append({
-                "start": int(m["char_start"]), "end": int(m["char_end"]), "card": card,
+                "start": int(m["char_start"]), "end": int(m["char_end"]), "card": card, "eid": m["entity_id"], "place": place,
                 "colour": tokens.category_colour(m["category"], theme_name)})
 
+    events: dict = {}
     sel = reader_view.render(passages, spans, number_labels, theme_name=theme_name,
                              font_size=st.session_state.get("reading_font_size", 1.15),
                              line_height=st.session_state.get("reading_line_height", 1.8),
                              width=st.session_state.get("reading_width", 800),
-                             label=t("reader.annotate.button"), key=f"reader_view_{doc_id}_{int(page)}")
+                             label=t("reader.annotate.button"), key=f"reader_view_{doc_id}_{int(page)}",
+                             focus=goto["pid"] if goto and goto.get("doc") == doc_id else None, events=events)
+    if events.get("place"):
+        st.session_state["sp_selected"] = events["place"]
+        st.session_state["sp_focus_entity"] = events["place"]
+        st.session_state["sp_tabs"] = t("spatial.tab.map")
+        nav.switch("spatial")
     if sel:
         st.dialog(t("reader.annotate.title"), width="large")(_annotate_dialog_body)(doc_id, sel)
     first, last = passages[0], passages[-1]

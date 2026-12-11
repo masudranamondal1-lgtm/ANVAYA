@@ -223,13 +223,14 @@ def _flatten(coords):
 
 
 def map_image(features: list[dict], *, title: str = "", subtitle: str = "", note: str = "", legend_labels: dict | None = None,
-              label_limit: int = 40, fmt: str = "png", dpi: int = 200) -> bytes:
+              label_limit: int = 40, context: list[dict] | None = None, path: list | None = None, path_label: str = "",
+              uncertain_label: str = "Location not certain", fmt: str = "png", dpi: int = 200) -> bytes:
     """features: {name, category, colour, geometry (GeoJSON), mentions}. Lines and areas as drawn shapes, points sized by
     mentions; names for the most mentioned places; degree ticks, a scale bar and a north arrow. No base map tiles."""
     plt = _setup()
     from matplotlib.patches import Polygon as MplPolygon, FancyArrow
     xs, ys = [], []
-    for f in features:
+    for f in features or context or []:          # the view fits the places; context layers are clipped to it
         for lon, lat, *_ in _flatten((f.get("geometry") or {}).get("coordinates")):
             xs.append(lon)
             ys.append(lat)
@@ -249,6 +250,30 @@ def map_image(features: list[dict], *, title: str = "", subtitle: str = "", note
     fig, ax = plt.subplots(figsize=(width, height))
     ax.set_facecolor("#FBF9F4")
     top_mentions = max([f.get("mentions") or 0 for f in features] + [1])
+    for c in context or []:                      # researcher's layers, beneath the places, unlabelled
+        g, colour, alpha = c.get("geometry") or {}, c.get("colour") or "#5B5F8C", float(c.get("alpha", 0.55))
+        kind = g.get("type")
+        if kind in ("Polygon", "MultiPolygon"):
+            for poly in ([g["coordinates"]] if kind == "Polygon" else g["coordinates"]):
+                if poly and len(poly[0]) >= 3:
+                    ax.add_patch(MplPolygon([(p[0], p[1]) for p in poly[0]], closed=True, facecolor=colour, alpha=alpha * 0.35,
+                                            edgecolor=colour, linewidth=0.8, zorder=0.5))
+        elif kind in ("LineString", "MultiLineString"):
+            for part in ([g["coordinates"]] if kind == "LineString" else g["coordinates"]):
+                ax.plot([p[0] for p in part], [p[1] for p in part], color=colour, alpha=min(1, alpha + 0.2), linewidth=1.2, zorder=0.6)
+        elif kind in ("Point", "MultiPoint"):
+            pts = [g["coordinates"]] if kind == "Point" else g["coordinates"]
+            ax.scatter([p[0] for p in pts], [p[1] for p in pts], s=10, color=colour, alpha=min(1, alpha + 0.2), zorder=0.7, linewidths=0)
+    if path and len(path) >= 2:                  # narrative path: pale at the start, dark at the end, with arrows
+        from matplotlib.colors import to_rgb
+        a, b = to_rgb("#E0B66C"), to_rgb("#7A2E2E")
+        n = len(path) - 1
+        for i, (p, q) in enumerate(zip(path, path[1:])):
+            t_ = i / max(n - 1, 1)
+            col = tuple(a[k] + (b[k] - a[k]) * t_ for k in range(3))
+            ax.annotate("", xy=(q[0], q[1]), xytext=(p[0], p[1]), zorder=2.5,
+                        arrowprops={"arrowstyle": "-|>", "color": col, "lw": 1.6, "shrinkA": 4, "shrinkB": 4, "mutation_scale": 9,
+                                    "alpha": 0.9})
     order = {"Polygon": 0, "MultiPolygon": 0, "LineString": 1, "MultiLineString": 1, "Point": 2}
     labelled = sorted(features, key=lambda f: -(f.get("mentions") or 0))[:label_limit]
     labelled_ids = {id(f) for f in labelled}
@@ -262,15 +287,18 @@ def map_image(features: list[dict], *, title: str = "", subtitle: str = "", note
                 ring = poly[0] if poly else []
                 if len(ring) >= 3:
                     ax.add_patch(MplPolygon([(p[0], p[1]) for p in ring], closed=True, facecolor=colour + "40", edgecolor=colour,
-                                            linewidth=1.0))
+                                            linewidth=1.0, linestyle=(0, (4, 2)) if f.get("uncertain") else "solid"))
         elif kind in ("LineString", "MultiLineString"):
             parts = [g["coordinates"]] if kind == "LineString" else g["coordinates"]
             for part in parts:
-                ax.plot([p[0] for p in part], [p[1] for p in part], color=colour, linewidth=2.0, solid_capstyle="round")
+                ax.plot([p[0] for p in part], [p[1] for p in part], color=colour, linewidth=2.0, solid_capstyle="round",
+                        linestyle=(0, (5, 2.5)) if f.get("uncertain") else "solid")
         elif kind == "Point":
             lon, lat = g["coordinates"][:2]
             size = 18 + 140 * math.sqrt((f.get("mentions") or 0) / top_mentions)
             ax.scatter([lon], [lat], s=size, color=colour, edgecolor="white", linewidth=0.8, zorder=3)
+            if f.get("uncertain"):                 # a ring around places whose location is not certain
+                ax.scatter([lon], [lat], s=size * 3.2, facecolors="none", edgecolors=MUTED, linewidths=0.8, zorder=2.9)
         if id(f) in labelled_ids:
             pts = list(_flatten(g.get("coordinates")))
             if kind == "Point":
@@ -308,6 +336,11 @@ def map_image(features: list[dict], *, title: str = "", subtitle: str = "", note
     if legend_labels:
         from matplotlib.lines import Line2D
         handles = [Line2D([0], [0], marker="o", linestyle="", markersize=7, color=c, label=l) for l, c in legend_labels.items()]
+        if path and len(path) >= 2 and path_label:
+            handles.append(Line2D([0], [0], color="#9A4A3A", lw=1.6, label=path_label))
+        if any(f.get("uncertain") for f in features):
+            handles.append(Line2D([0], [0], marker="o", markersize=10, markerfacecolor="none", markeredgecolor=MUTED, color=MUTED,
+                                  linestyle=(0, (3, 2)), lw=1, label=uncertain_label))
         ax.legend(handles=handles, frameon=True, framealpha=0.85, edgecolor=RULE, fontsize=8.5, loc="lower right")
     return _finish(fig, ax, title, subtitle, note or f"ANVAYA · WGS 84 · {date.today().isoformat()}", fmt, dpi)
 

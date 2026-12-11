@@ -30,6 +30,9 @@ mark:hover::after { content: attr(data-card); white-space: pre; position: absolu
 .anv-annotate { position: absolute; z-index: 10; display: none; border: 0; border-radius: 4px; padding: 6px 12px; font: 600 0.82rem Inter, sans-serif;
   background: var(--anv-accent); color: var(--anv-on-accent); box-shadow: 0 4px 14px rgba(0,0,0,.18); cursor: pointer; }
 .anv-wrap { position: relative; }
+mark.anv-place { cursor: pointer; }
+.anv-focus { background: color-mix(in srgb, var(--anv-hl) 70%, transparent); outline: 2px solid var(--anv-ochre); outline-offset: 6px; border-radius: 3px;
+  transition: outline-color 2s ease; }
 """
 
 _JS = r"""
@@ -72,6 +75,15 @@ export default function(component) {
     btn.style.top = (rect.bottom - box.top + 6) + 'px';
     btn.style.display = 'block';
   }
+  if (data.focus) {
+    const el = wrap.querySelector(`[data-pid="${CSS.escape(data.focus)}"]`);
+    if (el) { el.classList.add('anv-focus'); setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150); }
+  }
+  wrap.addEventListener('click', (e) => {
+    const m = e.target.closest ? e.target.closest('mark.anv-place') : null;
+    const sel = getSel();
+    if (m && m.dataset.eid && (!sel || sel.isCollapsed)) setTriggerValue('place', m.dataset.eid);
+  });
   wrap.addEventListener('mouseup', () => setTimeout(update, 0));
   wrap.addEventListener('keyup', () => setTimeout(update, 0));
   btn.addEventListener('mousedown', (e) => e.preventDefault());   // keep the selection
@@ -102,7 +114,8 @@ def _mark_html(text: str, spans: list[dict]) -> str:
         if s < cursor:
             continue
         out.append(html.escape(text[cursor:s]))
-        out.append(f"<mark data-card='{html.escape(sp['card'], quote=True)}' style='--cat:{sp['colour']}'>"
+        place = f" class='anv-place' data-eid='{html.escape(sp['eid'], quote=True)}'" if sp.get("place") and sp.get("eid") else ""
+        out.append(f"<mark{place} data-card='{html.escape(sp['card'], quote=True)}' style='--cat:{sp['colour']}'>"
                    f"{html.escape(text[s:e])}</mark>")
         cursor = e
     out.append(html.escape(text[cursor:]))
@@ -123,14 +136,17 @@ def page_html(passages: list[dict], spans_by_pid: dict[str, list[dict]], numbers
     return "<div class='anv-book'>" + "".join(rows) + "</div>"
 
 
-def render(passages, spans_by_pid, numbers, *, theme_name, font_size, line_height, width, label, key) -> Any:
-    """Draw the page; returns the selection {pid, start, end, text} when Annotate is pressed, else None."""
+def render(passages, spans_by_pid, numbers, *, theme_name, font_size, line_height, width, label, key, focus=None, events=None) -> Any:
+    """Draw the page; returns the selection {pid, start, end, text} when Annotate is pressed, else None.
+    focus: a passage id to scroll to and mark. events: a dict that receives {'place': entity_id} when a place is clicked."""
     c = tokens.tokens(theme_name)
     vars_ = {"--anv-text": c["text"], "--anv-muted": c["muted"], "--anv-hl": c["highlight"], "--anv-ochre": c["ochre"],
              "--anv-card": c["card"], "--anv-rule": c["rule_strong"], "--anv-accent": c["accent"], "--anv-on-accent": c["on_accent"],
              "--anv-size": f"{font_size}rem", "--anv-lh": str(line_height), "--anv-width": f"{int(width)}px"}
-    result = _component()(data={"html": page_html(passages, spans_by_pid, numbers), "vars": vars_, "label": label},
-                          key=key, on_selected_change=lambda: None)
+    result = _component()(data={"html": page_html(passages, spans_by_pid, numbers), "vars": vars_, "label": label, "focus": focus or ""},
+                          key=key, on_selected_change=lambda: None, on_place_change=lambda: None)
+    if events is not None and getattr(result, "place", None):
+        events["place"] = result.place
     return getattr(result, "selected", None)
 
 
