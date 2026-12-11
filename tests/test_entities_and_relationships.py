@@ -233,9 +233,11 @@ exec(compile(open(r"{app}", encoding="utf-8").read(), "app.py", "exec"))
 '''
 
 
-def _app(path, page):
+def _app(path, page, view=None):
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_string(WRAPPER.format(root=APP.parent, db=path, app=APP, page=page), default_timeout=90)
+    if view:
+        at.session_state["ai_review_view"] = view
     at.run()
     assert [e.value for e in at.exception] == []
     return at
@@ -287,7 +289,7 @@ def test_review_page_links_every_occurrence_of_the_same_text(world):
         db.bulk_save_candidates(c, cands)
         n = db.count_candidates(c, doc)
     assert n == 2
-    at = _app(path, "AI Candidate Review")
+    at = _app(path, "AI Candidate Review", view="One by one")
     next(r for r in at.radio if r.label == "Decision").set_value("Link to existing entity")
     at.run()
     box = next(cb for cb in at.checkbox if cb.label.startswith("Apply to all 2"))

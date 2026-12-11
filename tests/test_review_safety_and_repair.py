@@ -23,9 +23,11 @@ exec(compile(open(r"{app}", encoding="utf-8").read(), "app.py", "exec"))
 '''
 
 
-def _app(path, page="AI Candidate Review"):
+def _app(path, page="AI Candidate Review", view=None):
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_string(WRAPPER.format(root=APP.parent, db=path, app=APP, page=page), default_timeout=90)
+    if view:
+        at.session_state["ai_review_view"] = view
     at.run()
     assert [e.value for e in at.exception] == []
     return at
@@ -59,7 +61,7 @@ def world(tmp_path):
 
 def test_one_by_one_never_preselects_an_unrelated_entity(world):
     path, doc, prof, cats, river = world
-    at = _app(path)
+    at = _app(path, view="One by one")
     radios = [r for r in at.radio if r.label == "Decision" and r.key.startswith("candidate_decision_")]
     assert radios and all(r.value == "Create new entity" for r in radios)   # no matching entity -> create, not link
     radios[0].set_value("Link to existing entity")
@@ -74,7 +76,7 @@ def test_one_by_one_never_preselects_an_unrelated_entity(world):
 
 def test_reject_all_needs_confirmation(world):
     path, doc, *_ = world
-    at = _app(path)
+    at = _app(path, view="One by one")
     assert not [b for b in at.button if b.label == "Confirm reject all"]
     next(cb for cb in at.checkbox if cb.label.startswith("Reject all")).check()
     at.run()
@@ -176,3 +178,87 @@ def test_clitic_form_of_an_excluded_name_is_not_a_new_name():
     text = ["মেধা বলল। মেধা হাসল। মেধা ভাবল। মেধাও বলল। মেধাও হাসল।"]
     found = extract_candidates([{"doc_id": "D", "passage_id": "P", "plain_text": text[0]}], cats, [], rejected_surfaces=["মেধা"])
     assert not any(c["surface_form"].startswith("মেধা") for c in found)
+
+
+def test_repair_restores_a_renamed_entity_returns_mislinks_and_bulk_rejected_names(world):
+    from database import repair
+    path, doc, prof, cats, river = world
+    with db.get_connection(path) as c:
+        # reproduce the 11 Dec state: names linked to the river, river renamed to one of them, the rest rejected in bulk
+        ops.accept_candidates_by_surface(c, doc, "দেবব্রত", river)
+        for cand in c.execute("SELECT candidate_id, passage_id, char_start, char_end, surface_form FROM entity_candidates WHERE surface_form='মেধা' LIMIT 1").fetchall():
+            db.save_mention(c, entity_id=river, doc_id=doc, passage_id=cand["passage_id"], surface_form="মেধা", char_start=cand["char_start"], char_end=cand["char_end"])
+            c.execute("UPDATE entity_candidates SET review_status='accepted' WHERE candidate_id=?", (cand["candidate_id"],))
+        cand = c.execute("SELECT passage_id, char_start, char_end FROM entity_candidates WHERE surface_form='মেধার'").fetchone()
+        db.save_mention(c, entity_id=river, doc_id=doc, passage_id=cand["passage_id"], surface_form="মেধার", char_start=cand["char_start"], char_end=cand["char_end"])
+        ops.make_canonical(c, river, "দেবব্রত")
+        ops.reject_group(c, doc, "মেধা")
+        p0 = repair.plan(c)
+        assert [r["original"] for r in p0["renamed"]] == ["ইছামতী"]
+        assert p0["mislinks"] and set(p0["mislinks"][0]["forms"]) >= {"মেধা", "দেবব্রত"}
+        assert any(r["surface_form"] == "মেধা" for r in p0["rejected"])   # partly accepted, partly rejected
+        done = repair.apply(c, p0)
+        assert done["renamed"] == 1 and done["returned"] >= 3
+        assert c.execute("SELECT canonical_name FROM entities WHERE entity_id=?", (river,)).fetchone()[0] == "ইছামতী"
+        assert c.execute("SELECT COUNT(*) FROM mentions WHERE entity_id=? AND deleted_at IS NULL", (river,)).fetchone()[0] == 0
+        assert c.execute("SELECT COUNT(*) FROM entity_candidates WHERE surface_form='মেধা' AND review_status='pending'").fetchone()[0] == 3
+        assert repair.is_clean(repair.plan(c))
+
+
+def test_repair_leaves_deliberate_rejections_and_clean_data_alone(world):
+    from database import repair
+    path, doc, prof, cats, river = world
+    with db.get_connection(path) as c:
+        c.execute("UPDATE entity_candidates SET recognition_method='dictionary' WHERE surface_form='দেবব্রত'")
+        ops.reject_group(c, doc, "দেবব্রত")
+        assert repair.is_clean(repair.plan(c))
+
+
+def test_dashboard_offers_the_repair_and_runs_it(world):
+    path, doc, prof, cats, river = world
+    with db.get_connection(path) as c:
+        ops.accept_candidates_by_surface(c, doc, "মেধা", river)
+        ops.accept_candidates_by_surface(c, doc, "দেবব্রত", river)
+        ops.accept_candidates_by_surface(c, doc, "মেধার", river)
+    at = _app(path, "Dashboard")
+    assert any("review mistakes" in w.value for w in at.warning)
+    next(cb for cb in at.checkbox if cb.key == "health_repair_ok").check()
+    at.run()
+    next(b for b in at.button if b.key == "health_repair").click()
+    at.run()
+    assert [e.value for e in at.exception] == []
+    assert any("Repaired" in s.value for s in at.success)
+    with db.get_connection(path) as c:
+        assert c.execute("SELECT COUNT(*) FROM mentions WHERE deleted_at IS NULL").fetchone()[0] == 0
+
+
+def test_deleted_projects_are_not_offered_or_counted(world):
+    path, *_ = world
+    with db.get_connection(path) as c:
+        pid = db.create_project(c, "Old", "")
+        c.execute("UPDATE projects SET deleted_at=? WHERE project_id=?", (db.utc_now(), pid))
+        assert pid not in [p["project_id"] for p in db.get_projects(c)]
+        assert pid in [p["project_id"] for p in db.get_projects(c, include_deleted=True)]
+
+
+def test_manual_annotation_can_save_the_second_occurrence_to_a_new_entity(world):
+    path, doc, prof, cats, river = world
+    at = _app(path, "Manual Annotation")
+    next(t for t in at.text_input if t.key == "manual_find").input("মেধা হাসল")
+    at.run()
+    pid = next(s for s in at.selectbox if s.key == "manual_passage").value
+    next(t for t in at.text_input if t.key == f"manual_surface_{pid}").input("মেধা")
+    at.run()
+    occ = next(r for r in at.radio if r.key.startswith(f"manual_occ_{pid}"))
+    assert len(occ.options) == 2                      # মেধা হাসল … মেধার সঙ্গে
+    occ.set_value(2)
+    at.run()
+    mode = next(r for r in at.radio if r.key.startswith(f"manual_mode_{pid}"))
+    assert mode.value == "New entity"
+    next(b for b in at.button if b.key == f"manual_save_{pid}").click()
+    at.run()
+    assert [e.value for e in at.exception] == []
+    with db.get_connection(path) as c:
+        e = c.execute("SELECT entity_id FROM entities WHERE canonical_name='মেধা'").fetchone()
+        m = c.execute("SELECT m.char_start, p.plain_text FROM mentions m JOIN passages p ON p.passage_id=m.passage_id WHERE entity_id=?", (e[0],)).fetchall()
+        assert len(m) == 1 and m[0]["char_start"] == m[0]["plain_text"].index("মেধার")   # the second occurrence

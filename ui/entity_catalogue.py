@@ -59,7 +59,11 @@ def render_catalogue(profile_id: int, categories, documents) -> None:
     m2.metric("Mentions", sum(r["mentions"] for r in rows))
     m3.metric("Never mentioned", sum(1 for r in rows if not r["mentions"]))
     if not rows:
-        st.info("No entities match these filters.")
+        if scope == "Mentioned in these documents" and not search.strip() and cat_filter == "All":
+            st.info("No entity has a linked mention in these documents yet. Entities appear here once you create or link them in "
+                    "AI Candidate Review → Review by word (or in Manual Annotation). Choose Show → All entities to see entities without mentions.")
+        else:
+            st.info("No entities match these filters.")
         return
     frame = pd.DataFrame([{"select": False, "entity_id": r["entity_id"], "name": r["canonical_name"], "category": r["category_name"],
                            "mentions": r["mentions"], "documents": r["documents"], "written forms (frequency)": r["variant_summary"],

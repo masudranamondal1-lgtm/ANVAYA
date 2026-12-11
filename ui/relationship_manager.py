@@ -12,11 +12,11 @@ ASSESSMENTS = ["unassessed", "tentative", "supported", "strong", "contested", "r
 VERIFICATION = ["unverified", "checked", "corroborated", "contested", "rejected"]
 
 
-def _entity_picker(label, rows, key, categories, default=None):
+def _entity_picker(label, rows, key, categories, default=None, exclude=None):
     cats = ["All categories"] + sorted({r["category_name"] for r in rows})
     c1, c2 = st.columns([1, 2.2])
     cat = c1.selectbox(f"{label}: category", cats, key=f"{key}_cat")
-    pool = [r for r in rows if cat == "All categories" or r["category_name"] == cat]
+    pool = [r for r in rows if (cat == "All categories" or r["category_name"] == cat) and r["entity_id"] != exclude]
     if not pool:
         c2.info("No entity in this category.")
         return None
@@ -62,8 +62,8 @@ def render(profile_id: int, documents) -> None:
 def _render_add(rows, types, documents):
     type_by_id = {t["type_id"]: t for t in types}
     st.caption("Entities are listed most-mentioned first. Choose a category to narrow the list.")
-    src = _entity_picker("Source entity", rows, "ra_src", None, st.session_state.get("ra_src_default"))
-    tgt = _entity_picker("Target entity", rows, "ra_tgt", None, st.session_state.get("ra_tgt_default"))
+    src = _entity_picker("Source entity", rows, "ra_src", None)
+    tgt = _entity_picker("Target entity", rows, "ra_tgt", None, exclude=src)
     type_id = st.selectbox("Relationship type", list(type_by_id), key="ra_type",
                            format_func=lambda t: f"{type_by_id[t]['name']}" + ("" if type_by_id[t]["directed"] else " (undirected)")
                            + (f" — {type_by_id[t]['description']}" if type_by_id[t]["description"] else ""))

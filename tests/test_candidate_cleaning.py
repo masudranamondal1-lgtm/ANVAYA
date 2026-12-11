@@ -209,6 +209,7 @@ def test_review_page_links_the_edited_span_not_the_suggested_one(seeded):
             "char_end": start + len("ইছামতীর"), "suggested_category_id": cats["river or hydrological feature"],
             "confidence_score": 0.9, "recognition_method": "test", "contextual_evidence": "x", "created_at": db.utc_now()}])
     at = AppTest.from_string(WRAPPER.format(root=APP.parent, db=path, app=APP), default_timeout=90)
+    at.session_state["ai_review_view"] = "One by one"
     at.run()
     assert [e.value for e in at.exception] == []
     sfx = next(w for w in at.selectbox if w.label == "Remove a suffix from the last word")

@@ -20,7 +20,7 @@ from database import db
 from modules import parser, exporter, ai_recognizer, text_analysis
 from modules.bengali_nlp import span_editor
 from ui import theme, components, decorations, settings_page, entity_catalogue, relationship_manager, review_queue
-from database import entity_ops
+from database import entity_ops, repair as data_repair
 from modules.bengali_nlp import variants as name_variants
 
 st.set_page_config(page_title="TextEncode", page_icon="📖", layout="wide", initial_sidebar_state="expanded")
@@ -192,6 +192,28 @@ def page_dashboard() -> None:
     left, right = st.columns(2)
     left.metric("Research Projects", len(projects))
     right.metric("Active Documents", len(documents))
+    with db.get_connection() as conn:
+        health = data_repair.plan(conn)
+    if data_repair.is_clean(health):
+        st.success("Data health: no wrong links, renamed entities or bulk-rejected names found.")
+    else:
+        with st.container(border=True):
+            st.warning("Data health: review mistakes found")
+            for line in data_repair.describe(health):
+                st.markdown(f"- {line}")
+            st.caption("Nothing is deleted: returned mentions and restored suggestions go back to the AI Candidate Review queue. "
+                       "A database backup is made first.")
+            ok = st.checkbox("Yes, repair these", key="health_repair_ok")
+            if st.button("Repair", type="primary", disabled=not ok, key="health_repair"):
+                try:
+                    backup = db.create_safe_backup()
+                    with db.get_connection() as conn:
+                        done = data_repair.apply(conn, data_repair.plan(conn))
+                    st.session_state["textencode_latest_backup"] = backup
+                    st.success(f"Repaired: {done['renamed']} name(s) restored, {done['returned']} mention(s) returned to review, "
+                               f"{done['restored']} suggestion(s) pending again.")
+                except Exception as exc:
+                    st.error(f"Repair was not completed: {exc}")
     st.subheader("Document Library")
     if documents:
         frame = pd.DataFrame(rows_as_dicts(documents))
@@ -607,20 +629,20 @@ def page_spatial_analysis() -> None:
             safe_rerun()
 
 def page_manual_annotation() -> None:
-    components.page_header("Manual Annotation", "Register one entity, annotate a passage, and optionally link entities.")
+    components.page_header("Manual Annotation", "Annotate a word or phrase in a passage and link it to an entity (existing or new).")
     with db.get_connection() as conn:
         documents = db.list_documents(conn)
-        profiles = db.get_profiles(conn)
-    if not documents or not profiles:
+        profile = get_active_profile(conn)
+    if not documents or not profile:
         render_empty("You need at least one document and one taxonomy profile.")
         return
-    profile_id = profiles[0]["profile_id"]
+    profile_id = profile["profile_id"]
     with db.get_connection() as conn:
         categories = db.get_categories(conn, profile_id)
-        entities = db.get_entities(conn, profile_id)
-    register_tab, annotate_tab, link_tab = st.tabs(["Register Single Entity", "Annotate Text", "Link Entities"])
+        entities = [dict(e) for e in db.get_entities(conn, profile_id)]
+    cat_options = {c["name"]: c["category_id"] for c in categories}
+    annotate_tab, register_tab = st.tabs(["Annotate text", "Register an entity"])
     with register_tab:
-        cat_options = {c["name"]: c["category_id"] for c in categories}
         with st.form("manual_register_single_entity"):
             name = st.text_input("Canonical entity name *")
             category = st.selectbox("Category", list(cat_options))
@@ -628,72 +650,68 @@ def page_manual_annotation() -> None:
             description = st.text_area("Description")
             create = st.form_submit_button("Register entity", type="primary")
         if create:
-            if not name.strip():
-                st.error("Entity name is required.")
-            else:
+            try:
                 with db.get_connection() as conn:
-                    entity_id = db.next_entity_id(conn)
-                    conn.execute("INSERT INTO entities (entity_id, profile_id, canonical_name, category_id, alt_names, description, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)", (entity_id, profile_id, name.strip(), cat_options[category], aliases.strip() or None, description.strip() or None, db.utc_now()))
+                    entity_ops.create_entity(conn, profile_id, name, cat_options[category], aliases.strip() or None, description.strip() or None)
+                st.success("Entity registered.")
                 safe_rerun()
+            except ValueError as exc:
+                st.error(str(exc))
+        st.caption("Relationships between entities are created on the Relationships page.")
     with annotate_tab:
         doc_options = make_document_options(documents)
-        doc_label = st.selectbox("Document", list(doc_options), key="manual_doc")
-        doc_id = doc_options[doc_label]
+        doc_id = doc_options[st.selectbox("Document", list(doc_options), key="manual_doc")]
         with db.get_connection() as conn:
             passages = db.get_passages(conn, doc_id)
-            entities = db.get_entities(conn, profile_id)
-        if passages and entities:
-            passage_options = {f"{p['passage_id']} · {p['plain_text'][:90]}": p for p in passages}
-            passage_label = st.selectbox("Passage", list(passage_options), key="manual_passage")
-            passage = passage_options[passage_label]
-            passage_text = passage["plain_text"] or ""
-            st.text_area("Source passage", passage_text, height=160, disabled=True)
-            entity_options = {f"{e['entity_id']} — {e['canonical_name']}": e["entity_id"] for e in entities}
-            with st.form("manual_annotate_single_mention"):
-                surface = st.text_input("Exact word or phrase")
-                entity_label = st.selectbox("Link mention to entity", list(entity_options))
-                occurrences = find_all_occurrences(passage_text, surface.strip()) if surface.strip() else []
-                occurrence = st.selectbox("Occurrence", list(range(1, len(occurrences) + 1)) or [1], format_func=lambda x: f"Occurrence {x}")
-                note = st.text_area("Research note (optional)")
-                save = st.form_submit_button("Save mention", type="primary")
-            if save:
-                if not occurrences:
-                    st.error("That exact word or phrase does not occur in this passage.")
-                else:
-                    start, end = occurrences[occurrence - 1]
-                    try:
-                        with db.get_connection() as conn:
-                            db.save_mention(conn, entity_id=entity_options[entity_label], doc_id=doc_id, passage_id=passage["passage_id"], surface_form=surface.strip(), char_start=start, char_end=end, note=note.strip() or None)
-                    except (db.DuplicateMentionError, db.OffsetValidationError) as exc:
-                        st.error(str(exc))
-                    else:
-                        safe_rerun()
+        if not passages:
+            st.info("This document has no passages.")
+            return
+        find = st.text_input("Find passages containing (optional)", key="manual_find")
+        pool = [p for p in passages if not find.strip() or find.strip() in (p["plain_text"] or "")]
+        if not pool:
+            st.info("No passage contains that text.")
+            return
+        st.caption(f"{len(pool)} passage(s).")
+        by_pid = {p["passage_id"]: p for p in pool}
+        pid = st.selectbox("Passage", list(by_pid), key="manual_passage", format_func=lambda x: f"{x} · {(by_pid[x]['plain_text'] or '')[:90]}")
+        passage_text = by_pid[pid]["plain_text"] or ""
+        st.text_area("Source passage", passage_text, height=160, disabled=True, key=f"manual_src_{pid}")
+        surface = st.text_input("Exact word or phrase (copy it from the passage)", value=find.strip(), key=f"manual_surface_{pid}")
+        occurrences = find_all_occurrences(passage_text, surface.strip()) if surface.strip() else []
+        if surface.strip() and not occurrences:
+            st.error("That exact text does not occur in this passage.")
+            return
+        if not occurrences:
+            return
+        occurrence = st.radio("Occurrence", list(range(1, len(occurrences) + 1)), horizontal=True, key=f"manual_occ_{pid}_{surface}",
+                              format_func=lambda i: f"#{i} (…{passage_text[max(0, occurrences[i - 1][0] - 25):occurrences[i - 1][0]]}[{surface}]{passage_text[occurrences[i - 1][1]:occurrences[i - 1][1] + 25]}…)")
+        start, end = occurrences[occurrence - 1]
+        match_id, match_how = name_variants.match_entity(surface, entities)
+        mode = st.radio("Link to", ["Existing entity", "New entity"], index=0 if match_id else 1, horizontal=True, key=f"manual_mode_{pid}_{surface}_{bool(match_id)}")
+        target, new_name, new_cat = None, "", None
+        if mode == "Existing entity":
+            ids = [e["entity_id"] for e in entities]
+            by_id = {e["entity_id"]: e for e in entities}
+            target = st.selectbox("Entity", ids, index=ids.index(match_id) if match_id in ids else None, placeholder="Choose the entity…",
+                                  format_func=lambda x: f"{by_id[x]['canonical_name']} · {by_id[x]['category_name']} [{x}]", key=f"manual_target_{pid}_{surface}")
+            if match_id and target == match_id:
+                st.caption(f"Preselected: {match_how}.")
         else:
-            st.info("This document needs passages and at least one registered entity.")
-    with link_tab:
-        with db.get_connection() as conn:
-            entities = db.get_entities(conn, profile_id)
-            rel_types = db.get_relationship_types(conn, profile_id)
-        if len(entities) < 2 or not rel_types:
-            st.info("Register at least two entities and relationship types to create a link.")
-        else:
-            entity_options = {f"{e['entity_id']} — {e['canonical_name']}": e["entity_id"] for e in entities}
-            type_options = {r["name"]: r["type_id"] for r in rel_types}
-            doc_options = make_document_options(documents)
-            with st.form("manual_optional_entity_link"):
-                relationship_doc = st.selectbox("Research document", list(doc_options))
-                source = st.selectbox("Source entity", list(entity_options))
-                target = st.selectbox("Target entity", list(entity_options))
-                relation = st.selectbox("Relationship type", list(type_options))
-                description = st.text_area("Description / interpretation")
-                link = st.form_submit_button("Create document relationship", type="primary")
-            if link:
-                if source == target:
-                    st.error("Choose two different entities.")
-                else:
-                    with db.get_connection() as conn:
-                        db.save_relationship(conn, entity_options[source], entity_options[target], type_options[relation], description.strip(), doc_id=doc_options[relationship_doc])
-                    safe_rerun()
+            c1, c2 = st.columns([1.4, 1])
+            new_name = c1.text_input("Entity name", value=surface.strip(), key=f"manual_newname_{pid}_{surface}")
+            new_cat = c2.selectbox("Category", list(cat_options), key=f"manual_newcat_{pid}")
+        note = st.text_input("Research note (optional)", key=f"manual_note_{pid}")
+        if st.button("Save mention", type="primary", key=f"manual_save_{pid}"):
+            try:
+                with db.get_connection() as conn:
+                    if mode == "New entity":
+                        target = entity_ops.create_entity(conn, profile_id, new_name, cat_options[new_cat])
+                    if not target:
+                        raise ValueError("Choose the entity first.")
+                    db.save_mention(conn, entity_id=target, doc_id=doc_id, passage_id=pid, surface_form=surface.strip(), char_start=start, char_end=end, note=note.strip() or None)
+                st.success("Mention saved.")
+            except (ValueError, db.OffsetValidationError) as exc:
+                st.error(str(exc))
 
 def page_entities() -> None:
     components.page_header("Entity Catalogue", "Manage canonical entities, inspect document-specific mentions, and reconcile with external authorities.")
@@ -919,12 +937,13 @@ def page_ai_review() -> None:
                          help="Weaker suggestions (for example kind-terms such as 'ভেটকি মাছ') stay in the queue but are hidden until you lower this.")
     if st.session_state.get("ai_review_flash"):
         st.success(st.session_state.pop("ai_review_flash"))
-    tab_word, tab_one, tab_dec = st.tabs(["Review by word (recommended)", "One by one", "Decisions & corrections"])
-    with tab_word:
+    view = st.radio("View", ["Review by word (recommended)", "One by one", "Decisions & corrections"], horizontal=True, key="ai_review_view",
+                    label_visibility="collapsed")
+    if view.startswith("Review by word"):
         review_queue.render_grouped(doc_id, profile_id, categories, min_conf)
-    with tab_one:
+    elif view == "One by one":
         _review_one_by_one(doc_id, profile_id, categories, min_conf)
-    with tab_dec:
+    else:
         review_queue.render_decisions(doc_id, profile_id)
 
 def _review_one_by_one(doc_id, profile_id, categories, min_conf) -> None:

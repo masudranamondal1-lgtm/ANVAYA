@@ -379,7 +379,9 @@ def save_document(conn, *, title, original_filename, source_text, passages, lang
     conn.executemany("INSERT INTO passage_search (passage_id, doc_id, plain_text) VALUES (?, ?, ?)", search_rows)
     return doc_id
 
-def get_projects(conn): return conn.execute("SELECT * FROM projects ORDER BY project_id").fetchall()
+def get_projects(conn, include_deleted=False):
+    q = "SELECT * FROM projects" + ("" if include_deleted else " WHERE deleted_at IS NULL") + " ORDER BY project_id"
+    return conn.execute(q).fetchall()
 def create_project(conn, name, description):
     conn.execute("INSERT INTO projects (name, description, created_at) VALUES (?, ?, ?)", (name, description, utc_now()))
     return conn.execute("SELECT last_insert_rowid()").fetchone()[0]

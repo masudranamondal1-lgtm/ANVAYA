@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased - data health and repair, page-by-page audit fixes
+
+- Data health check on the Dashboard (`database/repair.py`, also `python -m database.repair textencode.db [--apply]`): restores entities renamed after wrong links (from the audit log), returns mass mis-links (an entity with >= 3 written forms unlike its names) to the review queue, and puts bulk-rejected person/place names back to pending. Backup first; nothing is deleted.
+- Fix: deleted projects were counted on the Dashboard and offered as import targets on Documents (`db.get_projects` now excludes them).
+- Manual Annotation rebuilt: no preselected entity, link to an existing or a new entity, any occurrence can be chosen (the old form always saved the first), passage search, active profile.
+- Relationships: the target list no longer defaults to the source entity.
+- AI Candidate Review renders only the chosen view (faster). `সায়েব` and other title variants are titles, not names.
+- Catalogue explains an empty list and where entities come from.
+
+
 ## Unreleased - review safety and data repair (audit of 11 Dec)
 
 - Fix (serious): a review card defaulted to "Link to existing entity" with the first entity in the list already selected, so "Apply" silently linked names to that entity (28 mentions were linked to ইছামতী). The decision now defaults to "Create new entity" unless a matching entity exists, and the entity list starts empty.
