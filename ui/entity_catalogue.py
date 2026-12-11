@@ -225,6 +225,12 @@ def render_profile(profile_id: int, categories) -> None:
                 st.rerun()
         else:
             st.caption("No mentions yet.")
+        with db.get_connection() as conn:
+            place_rec = ops.get_external_data(conn, eid)
+        if place_rec:
+            with st.expander("🌍 Place data (Wikidata)", expanded=True):
+                from ui.place_data_tab import render_record
+                render_record(place_rec)
         if per_doc:
             st.markdown("**Per document**")
             st.dataframe(pd.DataFrame(per_doc), hide_index=True, width="stretch")

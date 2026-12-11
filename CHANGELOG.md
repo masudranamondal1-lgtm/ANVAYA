@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased - Place data from Wikidata
+
+- Entity Catalogue → 🌍 Place data (`ui/place_data_tab.py`, `modules/place_data.py`): place and river entities (including sub-categories) are matched to Wikidata (Bengali then English search; candidates with coordinates in South Asia first); the researcher confirms each match or types an id.
+- Stored per entity, with a dated snapshot (`entity_external_data`): identifier and URI, Bengali/English names and aliases, coordinates (P625, preferred rank, deprecated ignored), type (P31), administrative chain (P131 upwards), country, population, GeoNames id, OpenStreetMap relation, Wikipedia titles. Options: set coordinates (source "Wikidata Q… (P625)"), add names as aliases, fill empty descriptions. Refresh and remove; "fetch data" for entities that already carry a Wikidata id (e.g. from the lexicon).
+- Entity profile shows the place record with a small map and links.
+- Exports: TEI places get `<country>`, `<region>` (administrative chain) and `<location><geo>`; aliases now reach TEI (they were split on ";" but stored comma-separated); sub-categories of Place/Person are exported as places/persons. JSON export includes `place_data`.
+
+
 ## Unreleased - Lexicon (birds, fish, insects, plants, places ...)
 
 - New Lexicon page (`ui/lexicon_page.py`, `database/lexicon.py`): word lists per category with provenance (source, Wikidata item, date), enable/disable, edit, delete, CSV export.

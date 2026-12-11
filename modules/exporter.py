@@ -74,6 +74,9 @@ def generate_json_export(conn) -> str:
     # Attach per-entity identifiers (test contract).
     for ent in data["entities"]:
         ent["external_identifiers"] = grouped.get(ent["entity_id"], [])
+        place_rec = _place_record(conn, ent["entity_id"])
+        if place_rec:
+            ent["place_data"] = place_rec
 
     return json.dumps(data, ensure_ascii=False, indent=2)
 
@@ -221,6 +224,13 @@ def _fill_passage(el, text, mentions):
     return skipped
 
 
+def _place_record(conn, entity_id):
+    if not _has_table(conn, "entity_external_data"):
+        return None
+    row = conn.execute("SELECT data_json FROM entity_external_data WHERE entity_id = ? AND authority = 'wikidata'", (entity_id,)).fetchone()
+    return json.loads(row[0]) if row else None
+
+
 def generate_tei_xml(conn, doc_id: str) -> str:
     """TEI P5 export of one document.
 
@@ -281,7 +291,7 @@ def generate_tei_xml(conn, doc_id: str) -> str:
         grouped = _identifiers_grouped(conn)
         ph = ",".join("?" * len(entity_ids))
         ent_rows = conn.execute(
-            f"SELECT e.entity_id, e.canonical_name, e.alt_names, c.name AS category_name FROM entities e "
+            f"SELECT e.entity_id, e.canonical_name, e.alt_names, e.latitude, e.longitude, c.name AS category_name, c.category_id, c.parent_id FROM entities e "
             f"JOIN entity_categories c ON c.category_id = e.category_id WHERE e.entity_id IN ({ph}) "
             "ORDER BY e.entity_id", entity_ids).fetchall()
         stand_off = _tei(tei, "standOff")
@@ -292,19 +302,43 @@ def generate_tei_xml(conn, doc_id: str) -> str:
                 lists[kind] = _tei(stand_off, kind)
             return lists[kind]
 
+        all_cats = {r[0]: (r[1] or "", r[2]) for r in conn.execute("SELECT category_id, name, parent_id FROM entity_categories")}
+
+        def lineage(cid):
+            names, seen = [], set()
+            while cid is not None and cid in all_cats and cid not in seen:
+                seen.add(cid)
+                names.append(all_cats[cid][0].lower())
+                cid = all_cats[cid][1]
+            return names
+
         for er in ent_rows:
             cat = (er["category_name"] or "")
             low = cat.lower()
-            if low == "person":
+            line = lineage(er["category_id"])
+            if "person" in line:
                 node = _tei(container("listPerson"), "person"); name_tag = "persName"
-            elif any(k in low for k in _PLACE_WORDS):
+            elif any(k in n for n in line for k in _PLACE_WORDS):
                 node = _tei(container("listPlace"), "place"); name_tag = "placeName"
             else:
                 node = _tei(container("listObject"), "object", type=cat); name_tag = "objectName"
             node.set(f"{{{_XML_NS}}}id", er["entity_id"])
             _tei(node, name_tag, er["canonical_name"])
-            for alt in [a.strip() for a in (er["alt_names"] or "").replace("；", ";").split(";") if a.strip()]:
+            for alt in [a.strip() for a in (er["alt_names"] or "").replace("；", ",").replace(";", ",").split(",") if a.strip()]:
                 _tei(node, name_tag, alt, type="alternative")
+            if name_tag == "placeName":
+                place_rec = _place_record(conn, er["entity_id"])
+                lat, lon = er["latitude"] if "latitude" in er.keys() else None, er["longitude"] if "longitude" in er.keys() else None
+                if place_rec:
+                    for c in place_rec.get("country", [])[:1]:
+                        _tei(node, "country", c["label"], ref=f"http://www.wikidata.org/entity/{c['qid']}")
+                    country_ids = {c["qid"] for c in place_rec.get("country", [])}
+                    for level in reversed(place_rec.get("admin_chain", [])):
+                        if level["qid"] not in country_ids:
+                            _tei(node, "region", level["label"], ref=f"http://www.wikidata.org/entity/{level['qid']}")
+                if lat is not None and lon is not None:
+                    loc = _tei(node, "location")
+                    _tei(loc, "geo", f"{lat} {lon}")
             for ident in grouped.get(er["entity_id"], []):
                 idno = _tei(node, "idno", ident["external_uri"] or ident["external_identifier"],
                             type=ident["namespace"], source=ident["provider_name"])

@@ -561,3 +561,98 @@ def set_auto_suggest(conn, entity_ids, on: bool) -> int:
         conn.execute("UPDATE entities SET auto_suggest = ? WHERE entity_id = ?", (1 if on else 0, eid))
         db.log_audit(conn, "entities", eid, "auto_suggest_on" if on else "auto_suggest_off")
     return len(entity_ids)
+
+
+# ================================================================ external (Wikidata) place data
+PLACE_KEYWORDS = ("place", "river", "hydro", "settlement", "village", "town", "region", "location", "স্থান", "নদী", "গ্রাম")
+
+
+def ensure_external_tables(conn) -> None:
+    conn.execute("""CREATE TABLE IF NOT EXISTS entity_external_data (
+        entity_id TEXT NOT NULL REFERENCES entities(entity_id) ON DELETE CASCADE,
+        authority TEXT NOT NULL, external_id TEXT NOT NULL, data_json TEXT NOT NULL, retrieved_at TEXT NOT NULL,
+        PRIMARY KEY (entity_id, authority))""")
+
+
+def place_category_ids(conn, profile_id) -> list[int]:
+    """Categories that hold places: matched by name, plus all their sub-categories."""
+    cats = [dict(r) for r in conn.execute("SELECT category_id, name, parent_id FROM entity_categories WHERE profile_id = ?", (profile_id,))]
+    ids = {c["category_id"] for c in cats if any(k in c["name"].lower() for k in PLACE_KEYWORDS)}
+    changed = True
+    while changed:
+        changed = False
+        for c in cats:
+            if c["parent_id"] in ids and c["category_id"] not in ids:
+                ids.add(c["category_id"])
+                changed = True
+    return sorted(ids)
+
+
+def place_entities(conn, profile_id) -> list[dict]:
+    ensure_external_tables(conn)
+    ids = place_category_ids(conn, profile_id)
+    if not ids:
+        return []
+    db.init_external_authorities(conn)
+    return [dict(r) for r in conn.execute(f"""
+        SELECT e.entity_id, e.canonical_name, e.alt_names, e.latitude, e.longitude, e.coordinate_source, c.name AS category_name,
+               (SELECT COUNT(*) FROM mentions m WHERE m.entity_id = e.entity_id AND m.deleted_at IS NULL) AS mentions,
+               (SELECT ei.external_identifier FROM entity_identifiers ei JOIN external_authorities ea ON ea.authority_id = ei.authority_id
+                 WHERE ei.entity_id = e.entity_id AND ea.namespace = 'wikidata' LIMIT 1) AS wikidata_id,
+               (SELECT retrieved_at FROM entity_external_data x WHERE x.entity_id = e.entity_id AND x.authority = 'wikidata') AS data_retrieved
+        FROM entities e JOIN entity_categories c ON c.category_id = e.category_id
+        WHERE e.profile_id = ? AND e.deleted_at IS NULL AND e.category_id IN ({','.join('?' * len(ids))})
+        ORDER BY mentions DESC, e.canonical_name""", [profile_id] + ids)]
+
+
+def get_external_data(conn, entity_id, authority="wikidata"):
+    ensure_external_tables(conn)
+    r = conn.execute("SELECT data_json, retrieved_at FROM entity_external_data WHERE entity_id = ? AND authority = ?", (entity_id, authority)).fetchone()
+    if not r:
+        return None
+    d = json.loads(r["data_json"])
+    d["retrieved_at"] = r["retrieved_at"]
+    return d
+
+
+def save_place_data(conn, entity_id, data: dict, *, set_coordinates=True, add_names=True, fill_description=True) -> dict:
+    """Store a Wikidata place record for an entity: snapshot, identifier, coordinates, names, description."""
+    ensure_external_tables(conn)
+    db.init_external_authorities(conn)
+    done = {"identifier": False, "coordinates": False, "names": 0, "description": False}
+    conn.execute("INSERT OR REPLACE INTO entity_external_data VALUES (?, 'wikidata', ?, ?, ?)",
+                 (entity_id, data["qid"], json.dumps(data, ensure_ascii=False), db.utc_now()))
+    auth = conn.execute("SELECT authority_id FROM external_authorities WHERE namespace = 'wikidata'").fetchone()
+    if auth:
+        others = conn.execute("SELECT identifier_id, external_identifier FROM entity_identifiers WHERE entity_id = ? AND authority_id = ?", (entity_id, auth[0])).fetchall()
+        for o in others:
+            if o["external_identifier"] != data["qid"]:
+                db.remove_entity_identifier(conn, o["identifier_id"])
+        if not any(o["external_identifier"] == data["qid"] for o in others):
+            db.add_entity_identifier(conn, entity_id, auth[0], data["qid"], data["uri"], data.get("label_bn") or data.get("label_en"),
+                                     researcher_note="Confirmed in Place data (Wikidata)")
+        done["identifier"] = True
+    e = conn.execute("SELECT canonical_name, alt_names, description, latitude FROM entities WHERE entity_id = ?", (entity_id,)).fetchone()
+    if set_coordinates and data.get("latitude") is not None:
+        conn.execute("UPDATE entities SET latitude = ?, longitude = ?, geometry_type = 'Point', coordinate_source = ?, location_status = 'Authority' WHERE entity_id = ?",
+                     (data["latitude"], data["longitude"], f"Wikidata {data['qid']} (P625)", entity_id))
+        done["coordinates"] = True
+    if add_names:
+        current = [e["canonical_name"]] + _split_names(e["alt_names"])
+        new = [n for n in [data.get("label_bn"), data.get("label_en"), *data.get("aliases_bn", []), *data.get("aliases_en", [])]
+               if n and n not in current]
+        if new:
+            conn.execute("UPDATE entities SET alt_names = ? WHERE entity_id = ?", (", ".join(_split_names(e["alt_names"]) + list(dict.fromkeys(new))), entity_id))
+            done["names"] = len(dict.fromkeys(new))
+    if fill_description and not (e["description"] or "").strip():
+        from modules.place_data import describe
+        conn.execute("UPDATE entities SET description = ? WHERE entity_id = ?", (describe(data), entity_id))
+        done["description"] = True
+    db.log_audit(conn, "entities", entity_id, "place_data_saved", new_value=json.dumps({"qid": data["qid"], **done}, ensure_ascii=False))
+    return done
+
+
+def clear_place_data(conn, entity_id) -> None:
+    ensure_external_tables(conn)
+    conn.execute("DELETE FROM entity_external_data WHERE entity_id = ? AND authority = 'wikidata'", (entity_id,))
+    db.log_audit(conn, "entities", entity_id, "place_data_removed")

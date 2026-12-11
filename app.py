@@ -20,7 +20,7 @@ import pydeck as pdk
 from database import db
 from modules import parser, exporter, ai_recognizer, text_analysis
 from modules.bengali_nlp import span_editor
-from ui import theme, components, decorations, settings_page, entity_catalogue, relationship_manager, review_queue, lexicon_page
+from ui import theme, components, decorations, settings_page, entity_catalogue, relationship_manager, review_queue, lexicon_page, place_data_tab
 from database import entity_ops, repair as data_repair, lexicon as lexicon_store
 from modules.bengali_nlp import variants as name_variants
 
@@ -749,8 +749,10 @@ def page_entities() -> None:
         render_empty("The selected taxonomy profile has no categories.")
         return
     category_options = {category["name"]: category["category_id"] for category in categories}
-    view_tab, profile_tab, variants_tab, add_tab, document_tab, external_tab = st.tabs(
-        ["Catalogue & frequency", "Entity profile & edit", "Variants & merge", "Add entity", "By Document", "External Identity"])
+    view_tab, profile_tab, variants_tab, places_tab, add_tab, document_tab, external_tab = st.tabs(
+        ["Catalogue & frequency", "Entity profile & edit", "Variants & merge", "🌍 Place data", "Add entity", "By Document", "External Identity"])
+    with places_tab:
+        place_data_tab.render(profile_id)
     with view_tab:
         entity_catalogue.render_catalogue(profile_id, categories, documents)
     with profile_tab:
