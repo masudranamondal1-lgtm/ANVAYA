@@ -22,14 +22,14 @@ from modules import parser, exporter, ai_recognizer, text_analysis
 from modules.bengali_nlp import span_editor
 from ui import theme, components, decorations, settings_page, entity_catalogue, relationship_manager, review_queue, lexicon_page, place_data_tab
 from database import entity_ops, repair as data_repair, lexicon as lexicon_store
+from utils import app_settings
+from ui import bengali_text, tokens
 from modules.bengali_nlp import variants as name_variants
 
-st.set_page_config(page_title="TextEncode", page_icon="📖", layout="wide", initial_sidebar_state="expanded")
+_FAVICON = Path(__file__).resolve().parent / "static" / "brand" / "anvaya-favicon.png"
+st.set_page_config(page_title="ANVAYA | অন্বয়", page_icon=str(_FAVICON) if _FAVICON.exists() else "📖", layout="wide", initial_sidebar_state="expanded")
 
-DEFAULTS = {"theme_mode": "Classic Light", "reading_font_size": 1.15, "reading_line_height": 1.8, "reading_width": 800}
-for key, value in DEFAULTS.items():
-    if key not in st.session_state:
-        st.session_state[key] = value
+app_settings.apply_to_session(st.session_state)
 
 @st.cache_resource
 def initialise_database() -> str:
@@ -37,8 +37,10 @@ def initialise_database() -> str:
     return str(db.DB_PATH)
 
 DB_FILE = initialise_database()
+_THEME_NEEDS_RERUN = False
 try:
-    theme.apply_theme(st.session_state.theme_mode)
+    _THEME_NEEDS_RERUN = theme.apply_theme(st.session_state.theme_mode)
+    theme.render_brand(st.session_state.theme_mode)
 except Exception as exc:
     st.warning(f"Theme could not be applied: {exc}")
 
@@ -55,26 +57,14 @@ def rows_as_dicts(rows: list[Any]) -> list[dict]:
     return [dict(row) for row in rows]
 
 def highlight_mentions(text: str, mentions: list[dict]) -> str:
-    if not mentions:
-        return html.escape(text)
-    valid = []
-    for mention in mentions:
+    """Escape a passage and highlight its mentions without splitting Bengali letter clusters."""
+    spans = []
+    for mention in mentions or []:
         try:
-            start, end = int(mention["char_start"]), int(mention["char_end"])
-            if 0 <= start < end <= len(text):
-                valid.append((start, end, str(mention.get("entity_id", ""))))
+            spans.append((int(mention["char_start"]), int(mention["char_end"]), str(mention.get("entity_id", ""))))
         except (KeyError, TypeError, ValueError):
             continue
-    valid.sort(key=lambda item: (item[0], item[1]))
-    output, cursor = [], 0
-    for start, end, entity_id in valid:
-        if start < cursor:
-            continue
-        output.append(html.escape(text[cursor:start]))
-        output.append(f"<mark title='{html.escape(entity_id, quote=True)}'>{html.escape(text[start:end])}</mark>")
-        cursor = end
-    output.append(html.escape(text[cursor:]))
-    return "".join(output)
+    return bengali_text.highlight_html(text, spans)
 
 def find_all_occurrences(text: str, needle: str) -> list[tuple[int, int]]:
     if not needle:
@@ -547,14 +537,17 @@ def page_network_analysis() -> None:
         st.info("No relationships found in this scope.")
         return
     from streamlit_agraph import agraph, Node, Edge, Config
+    colours = tokens.tokens(st.session_state.get("theme_mode"))
+    label_font = {"color": colours["text"], "strokeWidth": 0, "face": "Noto Serif Bengali, Inter, sans-serif"}
     nodes, edges = {}, []
     for relation in relations:
         source_id, target_id = relation["source_entity_id"], relation["target_entity_id"]
-        nodes.setdefault(source_id, Node(id=source_id, label=relation["source_name"], size=22, color="#244C56"))
-        nodes.setdefault(target_id, Node(id=target_id, label=relation["target_name"], size=22, color="#A7895B"))
-        edges.append(Edge(source=source_id, target=target_id, label=relation["type_name"], color="#6B7280"))
+        nodes.setdefault(source_id, Node(id=source_id, label=relation["source_name"], size=22, color=colours["accent"], font=label_font))
+        nodes.setdefault(target_id, Node(id=target_id, label=relation["target_name"], size=22, color=colours["sepia"], font=label_font))
+        edges.append(Edge(source=source_id, target=target_id, label=relation["type_name"], color=colours["muted"],
+                          font={"color": colours["muted"], "strokeWidth": 0, "size": 12}))
     st.caption(f"{len(scoped_docs)} document(s) · {len(nodes)} entities · {len(edges)} relationship records · drag nodes to rearrange, scroll to zoom")
-    agraph(nodes=list(nodes.values()), edges=edges, config=Config(width="100%", height=480, directed=True, physics=True, hierarchical=False, nodeHighlightBehavior=True, highlightColor="#F7A7A6", collapsible=False))
+    agraph(nodes=list(nodes.values()), edges=edges, config=Config(width="100%", height=480, directed=True, physics=True, hierarchical=False, nodeHighlightBehavior=True, highlightColor=colours["ochre"], collapsible=False))
     with st.expander("Relationship data"):
         st.dataframe(pd.DataFrame(rows_as_dicts(relations)), hide_index=True, width="stretch")
 
@@ -1423,4 +1416,6 @@ navigation = st.navigation({
         st.Page(settings_page.render_settings, title="Settings", icon=":material/settings:"),
     ],
 })
+if _THEME_NEEDS_RERUN:
+    st.switch_page(navigation)  # run again to show the newly chosen theme, on the page that was asked for
 navigation.run()

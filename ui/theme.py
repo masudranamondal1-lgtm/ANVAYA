@@ -1,122 +1,193 @@
-﻿import streamlit as st
+﻿"""Theme for ANVAYA | অন্বয়.
 
-THEMES = {
-    "Classic Light": {"bg": "#F7F6F2", "surface": "#FFFFFF", "text": "#24272A", "text_muted": "#777A7D", "accent": "#244C56", "border": "#E5E2DB", "nav_bg": "#FFFFFF", "nav_text": "#24272A", "highlight": "#E8DCC4"},
-    "Dark Research": {"bg": "#17191B", "surface": "#202326", "text": "#E8E5DE", "text_muted": "#A5A7A6", "accent": "#78A5AA", "border": "#373B3D", "nav_bg": "#202326", "nav_text": "#E8E5DE", "highlight": "#3A4A4C"},
-    "Eye Comfort": {"bg": "#EDE6D8", "surface": "#F5F0E5", "text": "#39352F", "text_muted": "#777064", "accent": "#52645B", "border": "#D8CEBD", "nav_bg": "#F5F0E5", "nav_text": "#39352F", "highlight": "#D4C7B0"},
-    "High Contrast": {"bg": "#FFFFFF", "surface": "#F8F9FA", "text": "#000000", "text_muted": "#333333", "accent": "#0000CC", "border": "#000000", "nav_bg": "#F8F9FA", "nav_text": "#000000", "highlight": "#FFFF00"}
-}
+The look is set mainly through Streamlit's own theme settings, so Streamlit's
+widgets (buttons, tables, alerts, inputs) are drawn in the same colours as the
+page whatever the computer's light/dark setting. A small CSS layer adds what
+Streamlit can't express: the mention highlight, the reading column and the
+metric cards. Colours come only from ui/tokens.py.
+"""
+from __future__ import annotations
 
-def apply_theme(mode_name: str):
-    c = THEMES.get(mode_name, THEMES["Classic Light"])
-    
-    # Restore Streamlit's native widget colors (fixes the red sliders)
-    st._config.set_option("theme.primaryColor", c["accent"])
-    st._config.set_option("theme.backgroundColor", c["bg"])
-    st._config.set_option("theme.secondaryBackgroundColor", c["surface"])
-    st._config.set_option("theme.textColor", c["text"])
-    
-    css = f"""
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Noto+Serif+Bengali:wght@400;600&family=IBM+Plex+Mono&display=swap');
-        
-        :root {{
-            --bg: {c['bg']};
-            --surface: {c['surface']};
-            --text: {c['text']};
-            --text-muted: {c['text_muted']};
-            --accent: {c['accent']};
-            --border: {c['border']};
-            --nav-bg: {c['nav_bg']};
-            --nav-text: {c['nav_text']};
-            --highlight: {c['highlight']};
-        }}
+from pathlib import Path
 
-        /* Force Base Colors without breaking icons */
-        html, body, [data-testid="stAppViewContainer"], [data-testid="stHeader"], [data-testid="stMain"] {{
-            background-color: var(--bg) !important;
-            color: var(--text) !important;
-            font-family: 'Inter', 'Noto Sans Bengali', sans-serif !important;
-        }}
-        
-        /* Specific Text Elements */
-        p, h1, h2, h3, h4, h5, h6, label {{
-            color: var(--text) !important;
-        }}
-        h1, h2, h3, h4 {{ font-family: 'Source Serif 4', 'Noto Serif Bengali', serif !important; font-weight: 600 !important; }}
+import streamlit as st
 
-        /* Sidebar Fixes */
-        [data-testid="stSidebar"] {{ background-color: var(--nav-bg) !important; border-right: 1px solid var(--border) !important; }}
-        
-        /* Target navigation links specifically without breaking Material Icons */
-        [data-testid="stSidebarNav"] a {{
-            color: var(--nav-text) !important;
-            font-family: 'Inter', sans-serif !important;
-            display: flex !important;
-            align-items: center !important;
-            gap: 10px !important;
-            padding: 8px 12px !important;
-            border-radius: 6px !important;
-        }}
-        [data-testid="stSidebarNav"] a:hover {{ background-color: rgba(0,0,0,0.05) !important; }}
-        
-        /* Ensure the icon spans keep the Material Icons font */
-        [data-testid="stSidebarNav"] span {{
-            color: var(--nav-text) !important;
-        }}
-        
-        [data-testid="stSidebarNav"]::before {{
-            content: "📖 TextEncode"; margin-left: 20px; margin-top: 20px;
-            font-size: 1.2rem; font-family: 'Source Serif 4', serif;
-            font-weight: 600; color: var(--accent) !important; display: block; margin-bottom: 20px;
-        }}
-        
-        /* Section headers in sidebar (Workspace, Configuration) */
-        [data-testid="stSidebarNav"] > div > div > div > span {{
-            color: var(--text-muted) !important;
-            font-size: 0.75rem !important;
-            text-transform: uppercase !important;
-            letter-spacing: 0.05em !important;
-            font-weight: 600 !important;
-            margin-top: 15px !important;
-        }}
-        
-        /* Tabs */
-        .stTabs [data-baseweb="tab"] {{ color: var(--text-muted) !important; font-weight: 500 !important; }}
-        .stTabs [aria-selected="true"] {{ color: var(--accent) !important; border-bottom-color: var(--accent) !important; }}
-        
-        /* Buttons */
-        .stButton > button {{ background-color: var(--accent) !important; color: var(--bg) !important; border: none !important; border-radius: 4px !important; font-weight: 500 !important; transition: all 0.2s ease; }}
-        .stButton > button:hover {{ opacity: 0.9 !important; }}
-        .stButton > button[kind="secondary"] {{ background-color: transparent !important; color: #A65D58 !important; border: 1px solid #A65D58 !important; }}
-        
-        /* Inputs & Selectboxes */
-        .stTextInput > div > div > input, .stSelectbox > div > div > div, .stTextArea > div > div > textarea {{
-            background-color: var(--surface) !important; border: 1px solid var(--border) !important; color: var(--text) !important;
-        }}
-        
-        /* Dataframes */
-        [data-testid="stDataFrame"] {{ border: 1px solid var(--border) !important; border-radius: 8px; }}
-        [data-testid="stDataFrame"] * {{ color: var(--text) !important; }}
-        [data-testid="stDataFrame"] th {{ background-color: var(--bg) !important; }}
-        
-        /* Containers/Cards */
-        [data-testid="stVerticalBlockBorderWrapper"] {{ background-color: var(--surface) !important; border: 1px solid var(--border) !important; border-radius: 6px; }}
-        
-        /* Custom Components */
-        .reader-container {{
-            background-color: var(--surface); padding: 40px; border-radius: 6px; border: 1px solid var(--border);
-            font-family: 'Source Serif 4', 'Noto Serif Bengali', serif; font-size: {st.session_state.get('reading_font_size', 1.15)}rem;
-            line-height: {st.session_state.get('reading_line_height', 1.8)}; max-width: {st.session_state.get('reading_width', 800)}px; margin: 0 auto;
-        }}
-        .reader-container * {{ color: var(--text) !important; }}
-        mark {{ background-color: var(--highlight) !important; color: var(--text) !important; padding: 0 4px; border-radius: 3px; font-weight: 500; }}
-        
-        .metric-container {{ background: var(--surface); padding: 14px 16px; border-radius: 6px; border: 1px solid var(--border); margin-bottom: 10px; min-width: 0; }}
-        .metric-label {{ color: var(--text-muted) !important; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
-        .metric-value {{ font-family: 'Source Serif 4', serif; font-size: clamp(1.3rem, 2.4vw, 2.1rem); color: var(--text) !important; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
-        
-        #MainMenu {{visibility: hidden;}} footer {{visibility: hidden;}}
-    </style>
+from ui import tokens
+
+ROOT = Path(__file__).resolve().parent.parent
+BRAND_DIR = ROOT / "static" / "brand"
+
+# Kept for code that still imports theme.THEMES; the values are the new tokens.
+THEMES = tokens.THEMES
+
+
+def streamlit_theme_options(name: str | None) -> dict[str, object]:
+    """Streamlit config options ("theme.*") for one theme."""
+    c = tokens.tokens(name)
+    return {
+        "theme.base": c["base"],
+        "theme.primaryColor": c["accent"],
+        "theme.backgroundColor": c["bg"],
+        "theme.secondaryBackgroundColor": c["card"],
+        "theme.textColor": c["text"],
+        "theme.linkColor": c["accent_text"],
+        "theme.borderColor": c["rule"],
+        "theme.dataframeBorderColor": c["rule"],
+        "theme.dataframeHeaderBackgroundColor": c["card"],
+        "theme.dataframeHeaderTextColor": c["text"],
+        "theme.codeBackgroundColor": c["card"],
+        "theme.showWidgetBorder": True,
+        "theme.greenColor": c["accent"],
+        "theme.greenBackgroundColor": c["accent_soft"],
+        "theme.greenTextColor": c["accent_text"],
+        "theme.redColor": c["danger"],
+        "theme.redBackgroundColor": c["danger_soft"],
+        "theme.redTextColor": c["danger"],
+        "theme.blueBackgroundColor": c["info_soft"],
+        "theme.blueTextColor": c["info_text"],
+        "theme.yellowBackgroundColor": c["warning_soft"],
+        "theme.yellowTextColor": c["warning_text"],
+        "theme.font": tokens.FONT_BODY,
+        "theme.headingFont": tokens.FONT_HEADING,
+        "theme.codeFont": tokens.FONT_CODE,
+        "theme.headingFontSizes": ["1.75rem", "1.35rem", "1.15rem", "1rem", "0.95rem", "0.9rem"],
+        "theme.headingFontWeights": [400, 600, 600, 600, 600, 600],
+        "theme.baseRadius": "0.3rem",
+        "theme.buttonRadius": "0.3rem",
+        "theme.sidebar.backgroundColor": c["card"],
+        "theme.sidebar.secondaryBackgroundColor": c["bg"],
+        "theme.sidebar.borderColor": c["rule"],
+    }
+
+
+def config_toml(name: str = tokens.DEFAULT_THEME) -> str:
+    """The .streamlit/config.toml text: server options plus the default theme.
+
+    The file only decides the very first paint; apply_theme() sets the chosen
+    theme at run time.
     """
-    st.markdown(css, unsafe_allow_html=True)
+    def fmt(value):
+        if isinstance(value, bool):
+            return "true" if value else "false"
+        if isinstance(value, list):
+            return "[" + ", ".join(fmt(v) for v in value) + "]"
+        if isinstance(value, (int, float)):
+            return str(value)
+        return '"' + str(value).replace('"', '\\"') + '"'
+
+    opts = streamlit_theme_options(name)
+    main = {k[len("theme."):]: v for k, v in opts.items() if k.count(".") == 1}
+    side = {k[len("theme.sidebar."):]: v for k, v in opts.items() if k.startswith("theme.sidebar.")}
+    lines = [
+        "# Generated from ui/tokens.py by ui/theme.py:config_toml(). Edit the tokens, not this file.",
+        "[server]",
+        "enableStaticServing = true",
+        "",
+        "[browser]",
+        "gatherUsageStats = false",
+        "",
+        "[client]",
+        'toolbarMode = "minimal"',
+        "",
+        "[theme]",
+    ]
+    lines += [f"{k} = {fmt(v)}" for k, v in main.items()]
+    for family, file_name, weight, urange in tokens.FONT_FACES:
+        lines += ["", "[[theme.fontFaces]]", f"family = {fmt(family)}",
+                  f"url = {fmt(tokens.FONT_URL_PREFIX + file_name)}", f"weight = {fmt(weight)}",
+                  'style = "normal"', f"unicodeRange = {fmt(urange)}"]
+    lines += ["", "[theme.sidebar]"] + [f"{k} = {fmt(v)}" for k, v in side.items()]
+    return "\n".join(lines) + "\n"
+
+
+def css(name: str | None) -> str:
+    c = tokens.tokens(name)
+    size = st.session_state.get("reading_font_size", 1.15)
+    height = st.session_state.get("reading_line_height", 1.8)
+    width = st.session_state.get("reading_width", 800)
+    return f"""
+<style>
+:root {{
+  --bg: {c['bg']}; --surface: {c['card']}; --text: {c['text']}; --text-muted: {c['muted']};
+  --accent: {c['accent']}; --accent-text: {c['accent_text']}; --border: {c['rule']};
+  --highlight: {c['highlight']}; --ochre: {c['ochre']}; --danger: {c['danger']};
+  --nav-bg: {c['card']}; --nav-text: {c['text']};
+  --font-reading: {tokens.FONT_READING}; --font-display-bn: {tokens.FONT_BENGALI_DISPLAY};
+}}
+/* Filled (primary) buttons: text colour that passes contrast in both themes */
+button[kind="primary"], button[kind="primaryFormSubmit"],
+[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"] {{
+  color: {c['on_accent']} !important;
+}}
+button[kind="primary"] *, button[kind="primaryFormSubmit"] *,
+[data-testid="stBaseButton-primary"] *, [data-testid="stBaseButton-primaryFormSubmit"] * {{
+  color: {c['on_accent']} !important;
+}}
+/* Mention highlight: ochre fill + ochre underline, never padding (keeps Bengali clusters whole) */
+mark {{
+  background-color: var(--highlight) !important; color: var(--text) !important;
+  box-shadow: inset 0 -2px 0 var(--ochre); padding: 0 !important; border-radius: 2px;
+}}
+/* Larger sidebar logo (seal + ANVAYA / অন্বয়) */
+[data-testid="stSidebarLogo"] {{ height: 3rem !important; max-width: 100% !important; }}
+.reader-container {{
+  background-color: var(--surface); padding: 32px 40px; border-radius: 6px; border: 1px solid var(--border);
+  font-family: var(--font-reading); font-size: {size}rem; line-height: {height};
+  max-width: {width}px; margin: 0 auto; color: var(--text);
+}}
+.metric-container {{ background: var(--surface); padding: 14px 16px; border-radius: 6px; border: 1px solid var(--border); margin-bottom: 10px; min-width: 0; }}
+.metric-label {{ color: var(--text-muted); font-size: 0.8rem; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.metric-value {{ font-family: 'Source Serif 4', serif; font-size: clamp(1.3rem, 2.2vw, 1.9rem); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+</style>
+"""
+
+
+def _set_options(options: dict[str, object]) -> list[str]:
+    """Set Streamlit options; return keys this Streamlit version doesn't know."""
+    skipped = []
+    for key, value in options.items():
+        try:
+            st._config.set_option(key, value)
+        except Exception:
+            skipped.append(key)
+    return skipped
+
+
+def _current_options(keys) -> dict[str, object]:
+    current = {}
+    for key in keys:
+        try:
+            current[key] = st._config.get_option(key)
+        except Exception:
+            current[key] = None
+    return current
+
+
+def apply_theme(mode_name: str | None) -> bool:
+    """Apply the chosen theme and add the CSS layer.
+
+    Streamlit reads its theme options when a run starts, so a change shows on
+    the next run. Returns True when the page should run once more; the caller
+    does that after st.navigation() so the page the user asked for is kept.
+    """
+    name = tokens.resolve_theme_name(mode_name)
+    options = streamlit_theme_options(name)
+    needs_rerun = False
+    if _current_options(options) != options:
+        _set_options(options)
+        if st.session_state.get("_theme_rerun_for") != name:
+            st.session_state["_theme_rerun_for"] = name
+            needs_rerun = True
+    st.markdown(css(name), unsafe_allow_html=True)
+    return needs_rerun
+
+
+def render_brand(mode_name: str | None) -> None:
+    """The ANVAYA seal and wordmark at the top of the sidebar."""
+    dark = tokens.tokens(mode_name)["base"] == "dark"
+    logo = BRAND_DIR / ("anvaya-logo-dark.svg" if dark else "anvaya-logo-light.svg")
+    seal = BRAND_DIR / ("anvaya-seal-dark.svg" if dark else "anvaya-seal-light.svg")
+    try:
+        st.logo(str(logo), size="large", icon_image=str(seal))
+    except Exception:
+        pass

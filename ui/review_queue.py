@@ -7,7 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from database import db, entity_ops as ops, lexicon
-from ui import components
+from ui import components, bengali_text
 from modules.bengali_nlp import variants
 from modules.bengali_nlp.morphology.suffixes import suffix_splits
 
@@ -15,8 +15,7 @@ DECISIONS = ["Create new entity", "Link to existing entity", "Reject (not an ent
 
 
 def _mark(text, start, end, width=110):
-    a, b = max(0, start - width), min(len(text), end + width)
-    return ("…" if a else "") + html.escape(text[a:start]) + "<mark>" + html.escape(text[start:end]) + "</mark>" + html.escape(text[end:b]) + ("…" if b < len(text) else "")
+    return bengali_text.snippet_html(text, start, end, width)
 
 
 def _span_options(surface: str) -> dict[str, tuple[int, int]]:

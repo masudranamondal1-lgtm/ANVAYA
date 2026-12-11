@@ -8,6 +8,7 @@ import streamlit as st
 
 from database import db, entity_ops as ops
 from modules.bengali_nlp import variants
+from ui import bengali_text
 
 PAGE_SIZE = 20
 
@@ -17,10 +18,7 @@ def _label(e: dict) -> str:
 
 
 def _snippet(text: str, start, end, width=90) -> str:
-    if start is None or end is None:
-        return html.escape(text[: width * 2])
-    a, b = max(0, start - width), min(len(text), end + width)
-    return ("…" if a else "") + html.escape(text[a:start]) + "<mark>" + html.escape(text[start:end]) + "</mark>" + html.escape(text[end:b]) + ("…" if b < len(text) else "")
+    return bengali_text.snippet_html(text, start, end, width)
 
 
 # ------------------------------------------------------------------ catalogue tab

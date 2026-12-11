@@ -27,3 +27,6 @@ Thumbs.db
 # Pre-migration and manual database backups (research data)
 *.backup-*
 *_backup_*
+
+# Personal interface settings (theme, language, reading)
+anvaya_settings.json

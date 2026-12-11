@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0 (in progress) - ANVAYA | অন্বয়: design foundation
+
+- New identity in the sidebar and browser tab: the অ seal with ANVAYA / অন্বয় (`static/brand/`, lettering drawn as outlines so it shows the same everywhere).
+- Two themes, Warm Ivory (light) and Ink-blue Black (dark), defined once in `ui/tokens.py`. The theme is now set through Streamlit's own theme settings, so buttons, tables, alerts and inputs match the page whatever the computer's light/dark setting (previously the Dashboard table, the green "Data health" box and the filled buttons were dark on a light page and unreadable). Older theme names are mapped (Classic Light, Eye Comfort, High Contrast → Warm Ivory; Dark Research → Ink-blue Black).
+- Fonts are served from `static/fonts/` (Tiro Bangla, Noto Serif Bengali, Source Serif 4, Inter, IBM Plex Mono; SIL OFL) instead of Google Fonts: the app no longer needs the internet to display text. Usage statistics to Streamlit are switched off and the Deploy button is hidden (`.streamlit/config.toml`, generated from the tokens).
+- Highlights never split a Bengali letter cluster (`ui/bengali_text.py`): a mention that ends before a vowel sign or inside a conjunct is drawn to the end of the cluster (গাছে|র, not গাছ|◌ের). Stored offsets are unchanged. Used by the Reader, Candidate Review and the Entity Catalogue.
+- Theme and reading settings are saved between sessions in `anvaya_settings.json` beside the database (not in the database).
+- Network graph labels and colours follow the theme (labels were black on the dark theme).
+- `VERSION` file (1.0.0); Settings shows it. Requires Streamlit 1.50 or newer.
+
 ## Unreleased - expanded categories and relationship types
 
 - Taxonomy Manager → 📦 Add from packs (`database/taxonomy_packs.py`): 40 optional entity categories, hierarchical (Profession, Kinship term, Deity, Fruit/Tree/Flower/Crop under Plant, Bird/Fish/Insect/Mammal under Animal, Settlement/Region/Building under Place, Food/Tool/Vehicle under Material object, Festival, Text/book, Time/season, Natural phenomenon …) and 39 relationship types grouped as Kinship, Social, Work & power, Space, Ecology, Economy, Belief, Interpretation (parent_of, spouse_of, sibling_of, friend_of, works_for, has_profession, lives_in, flows_through, grows_in, catches, worships, compared_to …). Ticked items only; names never duplicated; missing parents created.
