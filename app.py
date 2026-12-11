@@ -20,7 +20,7 @@ import pydeck as pdk
 from database import db
 from modules import parser, exporter, ai_recognizer, text_analysis, wikidata_lookup
 from modules.bengali_nlp import span_editor
-from ui import theme, components, decorations, settings_page, help_page, dashboard_page, reader_page, nav, spatial_view, entity_catalogue, relationship_manager, review_queue, lexicon_page, place_data_tab
+from ui import theme, components, decorations, settings_page, help_page, dashboard_page, reader_page, nav, spatial_view, network_view, export_page, entity_catalogue, relationship_manager, review_queue, lexicon_page, place_data_tab
 from database import entity_ops, repair as data_repair, lexicon as lexicon_store
 from utils import app_settings, i18n, version as app_version
 from ui import bengali_text, tokens
@@ -142,14 +142,15 @@ def _project_document_scope(key_prefix: str):
     if not all_documents:
         return [], None
     scope_labels = ["All active documents", "One project", "One corpus", "One document"]
-    scope = st.selectbox("Analysis scope", scope_labels, key=f"{key_prefix}_scope")
+    scope = st.selectbox(i18n.t("scope.label"), scope_labels, key=f"{key_prefix}_scope",
+                         format_func=lambda v: i18n.t("scope." + v.split()[1].lower()))
     if scope == "All active documents":
         return all_documents, None
     if scope == "One project":
         if not projects:
             return [], None
         project_options = {f"{p['name']} (Project {p['project_id']})": p["project_id"] for p in projects}
-        selected = st.selectbox("Project", list(project_options), key=f"{key_prefix}_project")
+        selected = st.selectbox(i18n.t("scope.pick_project"), list(project_options), key=f"{key_prefix}_project")
         project_id = project_options[selected]
         with db.get_connection() as conn:
             corpora = db.get_corpora(conn, project_id)
@@ -163,11 +164,11 @@ def _project_document_scope(key_prefix: str):
                     corpus_options[f"{project['name']} / {corpus['name']} (#{corpus['corpus_id']})"] = corpus["corpus_id"]
         if not corpus_options:
             return [], None
-        selected = st.selectbox("Corpus", list(corpus_options), key=f"{key_prefix}_corpus")
+        selected = st.selectbox(i18n.t("scope.pick_corpus"), list(corpus_options), key=f"{key_prefix}_corpus")
         corpus_id = corpus_options[selected]
         return [d for d in all_documents if d["corpus_id"] == corpus_id], corpus_id
     options = make_document_options(all_documents)
-    selected = st.selectbox("Document", list(options), key=f"{key_prefix}_document")
+    selected = st.selectbox(i18n.t("scope.pick_document"), list(options), key=f"{key_prefix}_document")
     doc_id = options[selected]
     return [d for d in all_documents if d["doc_id"] == doc_id], doc_id
 
@@ -428,29 +429,9 @@ def page_network_analysis() -> None:
     components.page_header("network")
     scoped_docs, _ = _project_document_scope("network")
     if not scoped_docs:
-        st.info("No documents in this scope.")
+        st.info(i18n.t("spatial.no_docs"))
         return
-    doc_ids = [d["doc_id"] for d in scoped_docs]
-    placeholders = ",".join("?" for _ in doc_ids)
-    with db.get_connection() as conn:
-        relations = conn.execute(f"SELECT r.relationship_id, r.source_entity_id, r.target_entity_id, s.canonical_name AS source_name, t.canonical_name AS target_name, rt.name AS type_name, r.description, r.doc_id FROM relationships r JOIN entities s ON s.entity_id = r.source_entity_id JOIN entities t ON t.entity_id = r.target_entity_id JOIN relationship_types rt ON rt.type_id = r.type_id WHERE r.deleted_at IS NULL AND (r.doc_id IN ({placeholders}) OR r.doc_id IS NULL) ORDER BY r.created_at", doc_ids).fetchall()
-    if not relations:
-        st.info("No relationships found in this scope.")
-        return
-    from streamlit_agraph import agraph, Node, Edge, Config
-    colours = tokens.tokens(st.session_state.get("theme_mode"))
-    label_font = {"color": colours["text"], "strokeWidth": 0, "face": "Noto Serif Bengali, Inter, sans-serif"}
-    nodes, edges = {}, []
-    for relation in relations:
-        source_id, target_id = relation["source_entity_id"], relation["target_entity_id"]
-        nodes.setdefault(source_id, Node(id=source_id, label=relation["source_name"], size=22, color=colours["accent"], font=label_font))
-        nodes.setdefault(target_id, Node(id=target_id, label=relation["target_name"], size=22, color=colours["sepia"], font=label_font))
-        edges.append(Edge(source=source_id, target=target_id, label=relation["type_name"], color=colours["muted"],
-                          font={"color": colours["muted"], "strokeWidth": 0, "size": 12}))
-    st.caption(f"{len(scoped_docs)} document(s) · {len(nodes)} entities · {len(edges)} relationship records · drag nodes to rearrange, scroll to zoom")
-    agraph(nodes=list(nodes.values()), edges=edges, config=Config(width="100%", height=480, directed=True, physics=True, hierarchical=False, nodeHighlightBehavior=True, highlightColor=colours["ochre"], collapsible=False))
-    with st.expander("Relationship data"):
-        st.dataframe(pd.DataFrame(rows_as_dicts(relations)), hide_index=True, width="stretch")
+    network_view.render(scoped_docs)
 
 def page_spatial_analysis() -> None:
     components.page_header("spatial")
@@ -1130,48 +1111,9 @@ def page_export() -> None:
     with db.get_connection() as conn:
         documents = db.list_documents(conn)
     if not documents:
-        render_empty("Import documents before exporting research data.")
+        render_empty(i18n.t("export.empty"))
         return
-    json_tab, tei_tab, network_tab, spatial_tab = st.tabs(["Dataset JSON", "TEI XML", "Network", "Spatial"])
-    with json_tab:
-        try:
-            with db.get_connection() as conn:
-                json_data = exporter.generate_json_export(conn)
-            st.download_button("Download JSON", data=json_data.encode("utf-8"), file_name="textencode_dataset.json", mime="application/json", type="primary")
-        except Exception as exc:
-            st.error(f"JSON export failed: {exc}")
-    with tei_tab:
-        document_options = make_document_options(documents)
-        selected = st.selectbox("Document to export", list(document_options.keys()), key="tei_document")
-        if st.button("Generate TEI XML", type="primary"):
-            try:
-                with db.get_connection() as conn:
-                    xml_data = exporter.generate_tei_xml(conn, document_options[selected])
-                st.download_button("Download TEI XML", data=xml_data.encode("utf-8"), file_name=f"{document_options[selected]}_tei.xml", mime="application/xml")
-            except Exception as exc:
-                st.error(f"TEI export failed: {exc}")
-    with network_tab:
-        scope_options = {"All documents / global": None}
-        scope_options.update({f"Document: {label}": doc_id for label, doc_id in make_document_options(documents).items()})
-        scope = st.selectbox("Network scope", list(scope_options.keys()), key="network_export_scope")
-        if st.button("Generate network exports", type="primary"):
-            try:
-                with db.get_connection() as conn:
-                    graph_data, nodes_csv, edges_csv = exporter.generate_gephi_data(conn, scope_options[scope])
-                col1, col2, col3 = st.columns(3)
-                col1.download_button("Download GEXF", data=graph_data, file_name="textencode_network.gexf", mime="application/gexf+xml", width="stretch")
-                col2.download_button("Download Nodes CSV", data=nodes_csv, file_name="textencode_nodes.csv", mime="text/csv", width="stretch")
-                col3.download_button("Download Edges CSV", data=edges_csv, file_name="textencode_edges.csv", mime="text/csv", width="stretch")
-            except Exception as exc:
-                st.error(f"Network export failed: {exc}")
-    with spatial_tab:
-        if st.button("Generate GeoJSON", type="primary"):
-            try:
-                with db.get_connection() as conn:
-                    geojson_data = exporter.generate_qgis_geojson(conn)
-                st.download_button("Download GeoJSON", data=geojson_data.encode("utf-8"), file_name="textencode_spatial_data.geojson", mime="application/geo+json")
-            except Exception as exc:
-                st.error(f"Spatial export failed: {exc}")
+    export_page.render(documents, document_label)
 
 def page_taxonomy_manager() -> None:
     components.page_header("taxonomy")

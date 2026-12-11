@@ -139,7 +139,8 @@ def generate_qgis_geojson(conn) -> str:
         "SELECT 1 FROM pragma_table_info('entities') WHERE name='geometry_json'"
     ).fetchone() is not None
 
-    cols = "e.entity_id, e.canonical_name, e.latitude, e.longitude, e.geometry_type, e.coordinate_source"
+    cols = ("e.entity_id, e.canonical_name, e.latitude, e.longitude, e.geometry_type, e.coordinate_source, "
+            "(SELECT c.name FROM entity_categories c WHERE c.category_id = e.category_id) AS category_name")
     if has_geom:
         cols += ", e.geometry_json"
     join = " LEFT JOIN entity_identifiers ei ON e.entity_id = ei.entity_id" if has_ext else ""
@@ -170,6 +171,7 @@ def generate_qgis_geojson(conn) -> str:
             "properties": {
                 "entity_id": d["entity_id"],
                 "name": d["canonical_name"],
+                "category": d.get("category_name") or "",
                 "geometry_type": d.get("geometry_type") or geometry.get("type"),
                 "coordinate_provenance": provenance,
                 "external_uris": d.get("external_uris") or "",

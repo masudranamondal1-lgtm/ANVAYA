@@ -1,5 +1,15 @@
 # Changelog
 
+## Stage 5b — Network Analysis and Export (anvaya-network)
+
+- Network Analysis has two networks: "Mentioned together" (entities in the same passage, line thickness = number of shared passages, built from your annotations) and "Recorded relationships" (typed, with direction). With fewer than five recorded relationships the page opens on "Mentioned together".
+- Category colours with a legend, node size by mentions, filters for categories, "Mentioned together at least" and "Show at most", and "Focus on an entity" (the entity and its direct links). Clicking an entity shows its links with counts, and "Focus on this".
+- Links as a table, with downloads of the current view (GEXF, nodes CSV, links CSV).
+- Export is rebuilt in four tabs: whole dataset (JSON), TEI XML, network (GEXF and CSV, either network), places (GeoJSON). Each says what the file contains and shows checks: counts, mentions whose offsets no longer match the text, well-formed XML, how many mentions TEI could encode and which could not (overlapping mentions, listed with context), links pointing nowhere, places without a location, coordinate ranges. TEI is checked for well-formedness only and is not claimed to be valid against the TEI P5 schema.
+- GeoJSON features now carry the entity's category. Export file names start with `anvaya_`.
+- The analysis-scope picker (Network, Spatial, Text Analysis) is bilingual.
+- Tests: `tests/test_network_export.py`.
+
 ## Stage 5a — Spatial Analysis (anvaya-spatial)
 
 - Spatial Analysis now lists only places and rivers (and their sub-categories) mentioned in the chosen scope. People and other entities are never drawn.
