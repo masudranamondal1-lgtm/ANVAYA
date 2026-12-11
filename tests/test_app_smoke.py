@@ -11,10 +11,10 @@ from database import db
 from modules import parser
 
 APP = Path(__file__).resolve().parent.parent / "app.py"
-PAGES = ["Dashboard", "Projects & Corpora", "Documents", "Document Reader", "Text Analysis",
-         "Network Analysis", "Spatial Analysis", "Manual Annotation", "AI Candidate Review",
-         "Entity Catalogue", "Relationships", "Taxonomy Manager", "Trash & Recovery",
-         "Export Centre", "Settings"]
+PAGES = ["Dashboard", "Projects", "Documents", "Reader", "Text Analysis",
+         "Network Analysis", "Spatial Analysis", "Manual Annotation", "Candidate Review",
+         "Entity Catalogue", "Relationships", "Taxonomy", "Lexicon", "Trash and Recovery",
+         "Export", "Settings", "Help and About"]
 
 WRAPPER = '''
 import sys, pathlib, streamlit as st

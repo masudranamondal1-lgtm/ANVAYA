@@ -62,7 +62,7 @@ def test_deleted_projects_can_be_restored_from_trash(tmp_path):
     with db.get_connection(path) as c:
         pid = db.create_project(c, "পুরনো প্রকল্প", "")
         db.soft_delete_project(c, pid)
-    at = _app(path, "Trash & Recovery")
+    at = _app(path, "Trash and Recovery")
     next(b for b in at.button if b.key == f"restore_project_{pid}").click()
     at.run()
     with db.get_connection(path) as c:

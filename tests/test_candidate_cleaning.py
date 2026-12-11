@@ -191,7 +191,7 @@ _pages = []
 st.Page = lambda fn, title=None, **kw: _pages.append((title, fn))
 class _Nav:
     def run(self):
-        dict(_pages)["AI Candidate Review"]()
+        dict(_pages)["Candidate Review"]()
 st.navigation = lambda *a, **k: _Nav()
 exec(compile(open(r"{app}", encoding="utf-8").read(), "app.py", "exec"))
 '''

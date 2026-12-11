@@ -2,6 +2,7 @@
 from __future__ import annotations
 import hashlib
 import logging
+import json
 import sqlite3
 import uuid
 from contextlib import contextmanager
@@ -664,6 +665,16 @@ def restore_relationship(conn, rel_id):
     if cur.rowcount != 1: raise ValueError(f"Deleted relationship not found: {rel_id}")
     log_audit(conn, "relationships", rel_id, "restored")
 def delete_relationship(conn, rel_id): conn.execute("DELETE FROM relationships WHERE relationship_id = ?", (rel_id,))
+
+def permanent_delete_relationship(conn, rel_id):
+    """Remove a relationship that is already in the trash, with its evidence. Irreversible."""
+    row = conn.execute("SELECT relationship_id, source_entity_id, target_entity_id, type_id, doc_id FROM relationships "
+                       "WHERE relationship_id=? AND deleted_at IS NOT NULL", (rel_id,)).fetchone()
+    if row is None:
+        raise ValueError(f"Relationship is not in the trash: {rel_id}")
+    conn.execute("DELETE FROM evidence_bundles WHERE relationship_id=?", (rel_id,))
+    conn.execute("DELETE FROM relationships WHERE relationship_id=?", (rel_id,))
+    log_audit(conn, "relationships", rel_id, "permanently_deleted", old_value=json.dumps(dict(row), ensure_ascii=False))
 
 def get_evidence_for_relationship(conn, rel_id):
     return conn.execute("SELECT * FROM evidence_bundles WHERE relationship_id=? AND deleted_at IS NULL ORDER BY evidence_id", (rel_id,)).fetchall()

@@ -128,6 +128,25 @@ mark {{
   background-color: var(--highlight) !important; color: var(--text) !important;
   box-shadow: inset 0 -2px 0 var(--ochre); padding: 0 !important; border-radius: 2px;
 }}
+/* Page header */
+.anv-page-head {{ margin: 0 0 1.25rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--border); }}
+.anv-page-head h1 {{ font-family: 'Source Serif 4', 'Tiro Bangla', serif; font-weight: 400; font-size: 1.75rem; line-height: 1.3; margin: 0; padding: 0; }}
+.anv-page-head h1:lang(bn), .anv-page-head:lang(bn) h1 {{ font-family: 'Tiro Bangla', 'Source Serif 4', serif; }}
+.anv-page-alt {{ display: block; font-family: var(--font-display-bn); color: var(--text-muted); font-size: 0.95rem; margin-top: 0.1rem; }}
+.anv-page-alt:lang(en) {{ font-family: 'Source Serif 4', serif; }}
+.anv-page-sub {{ color: var(--text-muted); font-size: 0.95rem; margin: 0.35rem 0 0; }}
+/* Less empty space above the page */
+[data-testid="stMainBlockContainer"] {{ padding-top: 2.5rem !important; }}
+/* Sidebar: current project and document directly under the logo */
+[data-testid="stSidebarContent"] {{ display: flex; flex-direction: column; }}
+[data-testid="stSidebarHeader"] {{ order: -3; }}
+[data-testid="stSidebarUserContent"] {{ order: -2; padding-top: 0 !important; padding-bottom: 0.25rem !important; }}
+.anv-context {{ border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 0.55rem 0.1rem; margin-bottom: 0.75rem; font-size: 0.82rem; line-height: 1.45; }}
+.anv-ctx-label {{ color: var(--text-muted); font-size: 0.75rem; margin-bottom: 0.15rem; }}
+.anv-ctx-value {{ font-family: 'Noto Serif Bengali', Inter, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+.anv-muted {{ color: var(--text-muted); font-family: Inter, 'Noto Serif Bengali', sans-serif; }}
+.anv-editorial {{ font-family: var(--font-display-bn); color: {c['sepia']}; font-size: 1.15rem; margin: -0.5rem 0 1rem; }}
+.anv-footer {{ margin-top: 3rem; padding-top: 0.75rem; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 0.78rem; }}
 /* Larger sidebar logo (seal + ANVAYA / অন্বয়) */
 [data-testid="stSidebarLogo"] {{ height: 3rem !important; max-width: 100% !important; }}
 .reader-container {{

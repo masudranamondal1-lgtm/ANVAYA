@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0 (in progress) - stage 3: shell and language system
+
+- English / বাংলা switch in Settings (English is the default). All interface text now comes from `locales/en.json` and `locales/bn.json` by stable keys, with the approved glossary in `locales/terminology.json` (Entity = উপাদান, Candidate = সম্ভাব্য উপাদান, Review = পর্যালোচনা, Reject = নাকচ, Export = রপ্তানি …). `utils/i18n.py` gives `t()`, `term()` (the other language in brackets on first use, can be switched off) and `num()` (Bengali digits in Bengali prose). Data is never translated. In this stage Bengali covers the menu, every page heading, Settings, Help and the trash relationship actions; page contents follow in stages 4 and 5.
+- New menu names: Projects, Reader, Candidate Review, Taxonomy, Trash and Recovery, Export, and a new Help and About page (what ANVAYA is, where the database and settings live, what goes online, the glossary, credits).
+- Page headers: smaller serif title, the title in the other language beneath, one-line description, less empty space above.
+- Sidebar shows the current project and the document last opened in the Reader; footer with credit, version (from `VERSION`) and "local-only".
+- Trash: deleted relationships can now be permanently deleted, one at a time or all at once, each after a confirmation tick and an automatic database backup; their evidence goes with them and the deletion is written to the audit log (`db.permanent_delete_relationship`).
+
 ## 1.0.0 (in progress) - ANVAYA | অন্বয়: design foundation
 
 - New identity in the sidebar and browser tab: the অ seal with ANVAYA / অন্বয় (`static/brand/`, lettering drawn as outlines so it shows the same everywhere).

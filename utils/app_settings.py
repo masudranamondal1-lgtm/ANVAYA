@@ -15,6 +15,7 @@ from typing import Any
 DEFAULTS: dict[str, Any] = {
     "theme_mode": "Warm Ivory",
     "language": "en",
+    "bilingual_terms": True,
     "reading_font_size": 1.15,
     "reading_line_height": 1.8,
     "reading_width": 800,
@@ -47,6 +48,8 @@ def _clean(data: dict[str, Any]) -> dict[str, Any]:
             out[key] = tokens.resolve_theme_name(str(value))
         elif key == "language":
             out[key] = value if value in ("en", "bn") else "en"
+        elif key == "bilingual_terms":
+            out[key] = value if isinstance(value, bool) else True
         else:
             try:
                 low, high = _LIMITS[key]

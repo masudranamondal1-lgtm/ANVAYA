@@ -20,9 +20,9 @@ import pydeck as pdk
 from database import db
 from modules import parser, exporter, ai_recognizer, text_analysis
 from modules.bengali_nlp import span_editor
-from ui import theme, components, decorations, settings_page, entity_catalogue, relationship_manager, review_queue, lexicon_page, place_data_tab
+from ui import theme, components, decorations, settings_page, help_page, entity_catalogue, relationship_manager, review_queue, lexicon_page, place_data_tab
 from database import entity_ops, repair as data_repair, lexicon as lexicon_store
-from utils import app_settings
+from utils import app_settings, i18n, version as app_version
 from ui import bengali_text, tokens
 from modules.bengali_nlp import variants as name_variants
 
@@ -30,6 +30,7 @@ _FAVICON = Path(__file__).resolve().parent / "static" / "brand" / "anvaya-favico
 st.set_page_config(page_title="ANVAYA | অন্বয়", page_icon=str(_FAVICON) if _FAVICON.exists() else "📖", layout="wide", initial_sidebar_state="expanded")
 
 app_settings.apply_to_session(st.session_state)
+i18n.new_run()
 
 @st.cache_resource
 def initialise_database() -> str:
@@ -187,7 +188,7 @@ def _centroid_from_coords(coords):
 # PAGES
 # =====================================================================
 def page_dashboard() -> None:
-    components.page_header("Research Dashboard", "An overview of your TextEncode research workspace.")
+    components.page_header("dashboard")
     decorations.network_ornament()
     with db.get_connection() as conn:
         stats = db.database_stats(conn)
@@ -247,7 +248,7 @@ def page_dashboard() -> None:
         st.download_button("Download Database Backup", data=backup_path.read_bytes(), file_name=backup_path.name, mime="application/x-sqlite3", key="download_latest_database_backup")
 
 def page_projects() -> None:
-    components.page_header("Research Projects", "Create, edit, duplicate, move documents between, and recover projects and corpora.")
+    components.page_header("projects")
     with db.get_connection() as conn:
         projects = db.list_projects(conn)
     view_tab, create_tab = st.tabs(["Projects", "Create Project"])
@@ -342,7 +343,7 @@ def page_projects() -> None:
                             st.caption("No active documents in this corpus.")
 
 def page_documents() -> None:
-    components.page_header("Document Library", "Import, inspect, edit and organise research documents.")
+    components.page_header("documents")
     with db.get_connection() as conn:
         projects = db.get_projects(conn)
     if not projects:
@@ -430,7 +431,7 @@ def page_documents() -> None:
                         safe_rerun()
 
 def page_reader() -> None:
-    components.page_header("Document Reader", "Read source texts and inspect researcher annotations.")
+    components.page_header("reader")
     with db.get_connection() as conn:
         documents = db.list_documents(conn)
     if not documents:
@@ -476,7 +477,7 @@ def page_reader() -> None:
             st.caption(f"{passage['passage_id']} · {passage['passage_type']} · Sequence {passage['sequence']}")
 
 def page_text_analysis() -> None:
-    components.page_header("Text Analysis", "Analyse one document, a corpus, a project or all active documents.")
+    components.page_header("text_analysis")
     scoped_docs, scope_id = _project_document_scope("text_analysis")
     if not scoped_docs:
         st.info("The selected scope contains no active documents.")
@@ -524,7 +525,7 @@ def page_text_analysis() -> None:
                 st.info("No matching contexts found.")
 
 def page_network_analysis() -> None:
-    components.page_header("Network Analysis", "Explore researcher-defined entity relationships.")
+    components.page_header("network")
     scoped_docs, _ = _project_document_scope("network")
     if not scoped_docs:
         st.info("No documents in this scope.")
@@ -552,7 +553,7 @@ def page_network_analysis() -> None:
         st.dataframe(pd.DataFrame(rows_as_dicts(relations)), hide_index=True, width="stretch")
 
 def page_spatial_analysis() -> None:
-    components.page_header("Spatial Analysis", "Map point, line and polygon entities within a scope.")
+    components.page_header("spatial")
     scoped_docs, _ = _project_document_scope("spatial")
     if not scoped_docs:
         st.info("No documents in this scope.")
@@ -641,7 +642,7 @@ def page_spatial_analysis() -> None:
             safe_rerun()
 
 def page_manual_annotation() -> None:
-    components.page_header("Manual Annotation", "Annotate a word or phrase in a passage and link it to an entity (existing or new).")
+    components.page_header("manual_annotation")
     with db.get_connection() as conn:
         documents = db.list_documents(conn)
         profile = get_active_profile(conn)
@@ -724,7 +725,7 @@ def page_manual_annotation() -> None:
                 st.error(str(exc))
 
 def page_entities() -> None:
-    components.page_header("Entity Catalogue", "Manage canonical entities, inspect document-specific mentions, and reconcile with external authorities.")
+    components.page_header("entities")
     with db.get_connection() as conn:
         profiles = db.list_profiles(conn)
         documents = db.list_documents(conn)
@@ -911,7 +912,7 @@ def _render_taxonomy_packs(profile_id) -> None:
         st.success(st.session_state.pop("pack_flash"))
 
 def page_lexicon() -> None:
-    components.page_header("Lexicon", "Word lists of birds, fish, insects, plants, places … used to recognise kinds of things.")
+    components.page_header("lexicon")
     with db.get_connection() as conn:
         documents = db.list_documents(conn)
         profile = get_active_profile(conn)
@@ -921,7 +922,7 @@ def page_lexicon() -> None:
     lexicon_page.render(profile["profile_id"], documents)
 
 def page_relationships() -> None:
-    components.page_header("Relationship Management", "Link finalised entities, review co-occurrence suggestions, edit, delete and document evidence.")
+    components.page_header("relationships")
     with db.get_connection() as conn:
         documents = db.list_documents(conn)
         profile = get_active_profile(conn)
@@ -955,7 +956,7 @@ def _candidate_phrase_options(passage_text: str, start: int, end: int) -> dict[s
     return spans
 
 def page_ai_review() -> None:
-    components.page_header("AI Candidate Review", "Choose a suggested word or phrase, then accept, link, reject or defer it.")
+    components.page_header("review")
     with db.get_connection() as conn:
         documents = db.list_documents(conn)
         profile = get_active_profile(conn)
@@ -1137,7 +1138,7 @@ def _review_one_by_one(doc_id, profile_id, categories, min_conf) -> None:
                         st.error(f"Could not save this annotation: {exc}")
 
 def page_trash() -> None:
-    components.page_header("Trash & Recovery", "Restore deleted records or permanently remove them after confirmation.")
+    components.page_header("trash")
     with db.get_connection() as conn:
         documents = db.list_documents(conn, include_deleted=True)
         deleted_docs = [d for d in documents if d["deleted_at"] is not None]
@@ -1216,15 +1217,42 @@ def page_trash() -> None:
                         conn.execute("DELETE FROM entities WHERE entity_id=?", (entity["entity_id"],))
                     safe_rerun()
     if deleted_rels:
-        st.subheader("Deleted Relationships")
+        _t = i18n.t
+        st.subheader(_t("trash.relationships"))
+        flash = st.session_state.pop("trash_rel_flash", None)
+        if flash:
+            st.success(flash)
+
+        def _purge(rel_ids):
+            try:
+                backup = db.create_safe_backup()  # irreversible action: always back up first
+                with db.get_connection() as conn:
+                    for rid in rel_ids:
+                        db.permanent_delete_relationship(conn, rid)
+                st.session_state["textencode_latest_backup"] = backup
+                st.session_state["trash_rel_flash"] = _t("trash.rel.done", count=i18n.num(len(rel_ids)), backup=backup)
+            except Exception as exc:
+                st.error(_t("trash.not_deleted", error=exc))
+                st.stop()
+            safe_rerun()
+
+        if len(deleted_rels) > 1:
+            with st.container(border=True):
+                confirm_all = st.checkbox(_t("trash.rel.confirm_all", count=i18n.num(len(deleted_rels))), key="confirm_purge_all_rels")
+                if st.button(_t("trash.rel.permanent_all", count=i18n.num(len(deleted_rels))), key="purge_all_rels", disabled=not confirm_all):
+                    _purge([r["relationship_id"] for r in deleted_rels])
         for r in deleted_rels:
             with st.container(border=True):
                 st.markdown(f"**{r['sn']}** `[{r['type_name']}]` **{r['tn']}** · {r['relationship_id']}")
                 st.caption(f"Doc: {r['doc_id'] or 'Unassigned'} · Deleted: {r['deleted_at']}")
-                if st.button("Restore", key=f"rst_rel_{r['relationship_id']}", type="primary"):
+                restore_col, delete_col = st.columns(2)
+                if restore_col.button(_t("trash.restore"), key=f"rst_rel_{r['relationship_id']}", type="primary"):
                     with db.get_connection() as conn:
                         db.restore_relationship(conn, r["relationship_id"])
                     safe_rerun()
+                confirm = delete_col.checkbox(_t("trash.irreversible"), key=f"confirm_delete_rel_{r['relationship_id']}")
+                if delete_col.button(_t("trash.rel.permanent"), key=f"permanent_rel_{r['relationship_id']}", disabled=not confirm):
+                    _purge([r["relationship_id"]])
     if deleted_profs:
         st.subheader("Deleted Taxonomy Profiles")
         for p in deleted_profs:
@@ -1236,7 +1264,7 @@ def page_trash() -> None:
                     safe_rerun()
 
 def page_export() -> None:
-    components.page_header("Export Centre", "Export structured data for external research tools.")
+    components.page_header("export")
     with db.get_connection() as conn:
         documents = db.list_documents(conn)
     if not documents:
@@ -1284,7 +1312,7 @@ def page_export() -> None:
                 st.error(f"Spatial export failed: {exc}")
 
 def page_taxonomy_manager() -> None:
-    components.page_header("Taxonomy Manager", "Manage taxonomy profiles, entity categories, relationship types and metadata.")
+    components.page_header("taxonomy")
     with db.get_connection() as conn:
         profiles = db.list_profiles(conn)
     if not profiles:
@@ -1390,32 +1418,53 @@ def page_taxonomy_manager() -> None:
 # =====================================================================
 # NAVIGATION
 # =====================================================================
+
+def _render_sidebar_context() -> None:
+    """Current project and the document last opened in the Reader."""
+    doc_id = st.session_state.get("selected_doc")
+    project_name = doc_label = None
+    if doc_id:
+        try:
+            with db.get_connection() as conn:
+                row = conn.execute("SELECT d.doc_id, d.title, p.name AS project FROM documents d "
+                                   "LEFT JOIN corpora c ON c.corpus_id = d.corpus_id LEFT JOIN projects p ON p.project_id = c.project_id "
+                                   "WHERE d.doc_id = ? AND d.deleted_at IS NULL", (doc_id,)).fetchone()
+            if row:
+                project_name, doc_label = row["project"], f"{row['doc_id']} · {row['title']}"
+        except Exception:
+            pass
+    components.sidebar_context(project_name, doc_label)
+
+_render_sidebar_context()
+t = i18n.t  # module-level shortcut for the navigation labels below
 navigation = st.navigation({
-    "Workspace": [
-        st.Page(page_dashboard, title="Dashboard", icon=":material/dashboard:", default=True),
-        st.Page(page_projects, title="Projects & Corpora", icon=":material/folder_special:"),
-        st.Page(page_documents, title="Documents", icon=":material/folder_open:"),
-        st.Page(page_reader, title="Document Reader", icon=":material/menu_book:"),
+    t("nav.group.workspace"): [
+        st.Page(page_dashboard, title=t("nav.dashboard"), icon=":material/dashboard:", default=True),
+        st.Page(page_projects, title=t("nav.projects"), icon=":material/folder_special:"),
+        st.Page(page_documents, title=t("nav.documents"), icon=":material/folder_open:"),
+        st.Page(page_reader, title=t("nav.reader"), icon=":material/menu_book:"),
     ],
-    "Analysis": [
-        st.Page(page_text_analysis, title="Text Analysis", icon=":material/analytics:"),
-        st.Page(page_network_analysis, title="Network Analysis", icon=":material/hub:"),
-        st.Page(page_spatial_analysis, title="Spatial Analysis", icon=":material/map:"),
+    t("nav.group.analysis"): [
+        st.Page(page_text_analysis, title=t("nav.text_analysis"), icon=":material/analytics:"),
+        st.Page(page_network_analysis, title=t("nav.network"), icon=":material/hub:"),
+        st.Page(page_spatial_analysis, title=t("nav.spatial"), icon=":material/map:"),
     ],
-    "Annotation": [
-        st.Page(page_manual_annotation, title="Manual Annotation", icon=":material/edit_note:"),
-        st.Page(page_ai_review, title="AI Candidate Review", icon=":material/psychology:"),
-        st.Page(page_entities, title="Entity Catalogue", icon=":material/category:"),
-        st.Page(page_relationships, title="Relationships", icon=":material/link:"),
+    t("nav.group.annotation"): [
+        st.Page(page_manual_annotation, title=t("nav.manual_annotation"), icon=":material/edit_note:"),
+        st.Page(page_ai_review, title=t("nav.review"), icon=":material/fact_check:"),
+        st.Page(page_entities, title=t("nav.entities"), icon=":material/category:"),
+        st.Page(page_relationships, title=t("nav.relationships"), icon=":material/link:"),
     ],
-    "Configuration": [
-        st.Page(page_taxonomy_manager, title="Taxonomy Manager", icon=":material/account_tree:"),
-        st.Page(page_lexicon, title="Lexicon", icon=":material/menu_book:"),
-        st.Page(page_trash, title="Trash & Recovery", icon=":material/delete:"),
-        st.Page(page_export, title="Export Centre", icon=":material/download:"),
-        st.Page(settings_page.render_settings, title="Settings", icon=":material/settings:"),
+    t("nav.group.configuration"): [
+        st.Page(page_taxonomy_manager, title=t("nav.taxonomy"), icon=":material/account_tree:"),
+        st.Page(page_lexicon, title=t("nav.lexicon"), icon=":material/dictionary:"),
+        st.Page(page_trash, title=t("nav.trash"), icon=":material/delete:"),
+        st.Page(page_export, title=t("nav.export"), icon=":material/download:"),
+        st.Page(settings_page.render_settings, title=t("nav.settings"), icon=":material/settings:"),
+        st.Page(help_page.render_help, title=t("nav.help"), icon=":material/help:"),
     ],
-})
+}, expanded=True)
 if _THEME_NEEDS_RERUN:
     st.switch_page(navigation)  # run again to show the newly chosen theme, on the page that was asked for
 navigation.run()
+components.footer(app_version.app_version())

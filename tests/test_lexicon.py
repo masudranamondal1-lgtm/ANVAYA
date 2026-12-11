@@ -162,12 +162,12 @@ def test_recognition_run_and_create_entity_record_the_wikidata_identifier(world,
     path, doc, prof, cats = world
     with db.get_connection(path) as c:
         lexicon.add_entries(c, prof, cats["Animal"], wd.parse_results(SPARQL), "wikidata", "test")
-    at = _app(path, "AI Candidate Review")
+    at = _app(path, "Candidate Review")
     next(b for b in at.button if b.label == "Run Entity Recognition").click()
     at.run()
     with db.get_connection(path) as c:
         assert c.execute("SELECT COUNT(*) FROM entity_candidates WHERE recognition_method='lexicon' AND surface_form='দোয়েল'").fetchone()[0] == 2
-    at = _app(path, "AI Candidate Review")
+    at = _app(path, "Candidate Review")
     next(s for s in at.selectbox if s.key == f"grp_word_{doc}").set_value("দোয়েল")
     at.run()
     next(b for b in at.button if b.key == f"grp_apply_{doc}_দোয়েল").click()

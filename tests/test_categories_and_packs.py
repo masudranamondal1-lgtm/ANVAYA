@@ -64,7 +64,7 @@ def test_create_category_is_case_insensitive_and_audited(world):
 
 def test_review_by_word_creates_a_new_category_on_the_spot(world):
     path, doc, prof = world
-    at = _app(path, "AI Candidate Review")
+    at = _app(path, "Candidate Review")
     pick = next(s for s in at.selectbox if s.key == f"grp_cat_{doc}_মাঝি")
     pick.set_value("➕ New category…")
     at.run()
@@ -83,7 +83,7 @@ def test_review_by_word_creates_a_new_category_on_the_spot(world):
 
 def test_new_category_needs_a_name(world):
     path, doc, prof = world
-    at = _app(path, "AI Candidate Review")
+    at = _app(path, "Candidate Review")
     next(s for s in at.selectbox if s.key == f"grp_cat_{doc}_মাঝি").set_value("➕ New category…")
     at.run()
     next(b for b in at.button if b.key == f"grp_apply_{doc}_মাঝি").click()
@@ -95,7 +95,7 @@ def test_new_category_needs_a_name(world):
 
 def test_one_by_one_offers_new_category_too(world):
     path, doc, prof = world
-    at = _app(path, "AI Candidate Review", {"ai_review_view": "One by one"})
+    at = _app(path, "Candidate Review", {"ai_review_view": "One by one"})
     card = [s for s in at.selectbox if s.key and s.key.startswith("candidate_category_v2_")][0]
     card.set_value("➕ New category…")
     at.run()
@@ -133,7 +133,7 @@ def test_relationship_with_a_new_type(world):
 
 def test_taxonomy_pack_tab_and_starter_lists(world):
     path, doc, prof = world
-    at = _app(path, "Taxonomy Manager")
+    at = _app(path, "Taxonomy")
     next(b for b in at.button if b.key == "pack_apply").click()
     at.run()
     with db.get_connection(path) as c:
@@ -152,7 +152,7 @@ def test_taxonomy_pack_tab_and_starter_lists(world):
 
 def test_pack_success_message_survives_the_reload(world):
     path, doc, prof = world
-    at = _app(path, "Taxonomy Manager")
+    at = _app(path, "Taxonomy")
     next(b for b in at.button if b.key == "pack_apply").click()
     at.run()
     assert any("Added 40 categories" in s.value for s in at.success)

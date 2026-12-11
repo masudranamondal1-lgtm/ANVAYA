@@ -1,0 +1,274 @@
+{
+ "accept": {
+  "bn": "গ্রহণ",
+  "en": "Accept"
+ },
+ "advanced": {
+  "bn": "উন্নত",
+  "en": "Advanced"
+ },
+ "animal": {
+  "bn": "প্রাণী",
+  "en": "Animal"
+ },
+ "annotation": {
+  "bn": "টীকা",
+  "en": "Annotation"
+ },
+ "annotation_offset": {
+  "bn": "টীকার অবস্থান",
+  "en": "Annotation offset"
+ },
+ "attribute": {
+  "bn": "বৈশিষ্ট্য",
+  "en": "Attribute"
+ },
+ "cancel": {
+  "bn": "বাতিল",
+  "en": "Cancel"
+ },
+ "candidate": {
+  "bn": "সম্ভাব্য উপাদান",
+  "en": "Candidate"
+ },
+ "catalogue": {
+  "bn": "তালিকা",
+  "en": "Catalogue"
+ },
+ "category": {
+  "bn": "শ্রেণি",
+  "en": "Category"
+ },
+ "citation": {
+  "bn": "তথ্যসূত্র",
+  "en": "Citation"
+ },
+ "classification": {
+  "bn": "শ্রেণিকরণ",
+  "en": "Classification"
+ },
+ "context": {
+  "bn": "প্রসঙ্গ",
+  "en": "Context"
+ },
+ "corpus": {
+  "bn": "কর্পাস",
+  "en": "Corpus"
+ },
+ "cultural_practice": {
+  "bn": "সাংস্কৃতিক চর্চা",
+  "en": "Cultural practice"
+ },
+ "dictionary_based": {
+  "bn": "শব্দকোষ-ভিত্তিক",
+  "en": "Dictionary-based"
+ },
+ "document": {
+  "bn": "নথি",
+  "en": "Document"
+ },
+ "ecological_entity": {
+  "bn": "পরিবেশগত উপাদান",
+  "en": "Ecological entity"
+ },
+ "economic_activity": {
+  "bn": "অর্থনৈতিক কার্যকলাপ",
+  "en": "Economic activity"
+ },
+ "entity": {
+  "bn": "উপাদান",
+  "en": "Entity"
+ },
+ "event": {
+  "bn": "ঘটনা",
+  "en": "Event"
+ },
+ "evidence": {
+  "bn": "পাঠপ্রমাণ",
+  "en": "Evidence"
+ },
+ "evidence_bundle": {
+  "bn": "পাঠপ্রমাণের সংকলন",
+  "en": "Evidence bundle"
+ },
+ "export": {
+  "bn": "রপ্তানি",
+  "en": "Export"
+ },
+ "extraction": {
+  "bn": "নিষ্কাশন",
+  "en": "Extraction"
+ },
+ "filter": {
+  "bn": "ছাঁকনি",
+  "en": "Filter"
+ },
+ "frequency": {
+  "bn": "পুনরাবৃত্তির হার",
+  "en": "Frequency"
+ },
+ "grammar_based": {
+  "bn": "ব্যাকরণ-ভিত্তিক",
+  "en": "Grammar-based"
+ },
+ "import": {
+  "bn": "আমদানি",
+  "en": "Import"
+ },
+ "index": {
+  "bn": "সূচি",
+  "en": "Index"
+ },
+ "institution": {
+  "bn": "প্রতিষ্ঠান",
+  "en": "Institution"
+ },
+ "interpretation": {
+  "bn": "ব্যাখ্যা",
+  "en": "Interpretation"
+ },
+ "keyword": {
+  "bn": "মূলশব্দ",
+  "en": "Keyword"
+ },
+ "lexicon": {
+  "bn": "শব্দকোষ",
+  "en": "Lexicon"
+ },
+ "material_object": {
+  "bn": "বস্তু",
+  "en": "Material object"
+ },
+ "mention": {
+  "bn": "উল্লেখ",
+  "en": "Mention"
+ },
+ "metadata": {
+  "bn": "তথ্য-পরিচিতি",
+  "en": "Metadata"
+ },
+ "other": {
+  "bn": "অন্যান্য",
+  "en": "Other"
+ },
+ "paragraph": {
+  "bn": "অনুচ্ছেদ",
+  "en": "Paragraph"
+ },
+ "passage": {
+  "bn": "পাঠাংশ",
+  "en": "Passage"
+ },
+ "pending_review": {
+  "bn": "পর্যালোচনা বাকি",
+  "en": "Pending review"
+ },
+ "person": {
+  "bn": "ব্যক্তি",
+  "en": "Person"
+ },
+ "place": {
+  "bn": "স্থান",
+  "en": "Place"
+ },
+ "plant": {
+  "bn": "উদ্ভিদ",
+  "en": "Plant"
+ },
+ "project": {
+  "bn": "প্রকল্প",
+  "en": "Project"
+ },
+ "property": {
+  "bn": "ধর্ম",
+  "en": "Property"
+ },
+ "provenance": {
+  "bn": "উৎস-ইতিহাস",
+  "en": "Provenance"
+ },
+ "quotation": {
+  "bn": "উদ্ধৃতি",
+  "en": "Quotation"
+ },
+ "reader": {
+  "bn": "পাঠ",
+  "en": "Reader"
+ },
+ "recognition": {
+  "bn": "শনাক্তকরণ",
+  "en": "Recognition"
+ },
+ "recovery": {
+  "bn": "পুনরুদ্ধার",
+  "en": "Recovery"
+ },
+ "reject": {
+  "bn": "নাকচ",
+  "en": "Reject"
+ },
+ "relationship": {
+  "bn": "সম্পর্ক",
+  "en": "Relationship"
+ },
+ "review": {
+  "bn": "পর্যালোচনা",
+  "en": "Review"
+ },
+ "river": {
+  "bn": "নদী",
+  "en": "River"
+ },
+ "rule_based": {
+  "bn": "নিয়ম-ভিত্তিক",
+  "en": "Rule-based"
+ },
+ "search": {
+  "bn": "অনুসন্ধান",
+  "en": "Search"
+ },
+ "sentence": {
+  "bn": "বাক্য",
+  "en": "Sentence"
+ },
+ "skip": {
+  "bn": "এড়িয়ে যান",
+  "en": "Skip"
+ },
+ "source": {
+  "bn": "উৎস",
+  "en": "Source"
+ },
+ "taxonomy": {
+  "bn": "বর্গীকরণ",
+  "en": "Taxonomy"
+ },
+ "token": {
+  "bn": "টোকেন",
+  "en": "Token"
+ },
+ "trash": {
+  "bn": "ট্র্যাশ",
+  "en": "Trash"
+ },
+ "unverified": {
+  "bn": "যাচাই করা হয়নি",
+  "en": "Unverified"
+ },
+ "validation": {
+  "bn": "বৈধতা যাচাই",
+  "en": "Validation"
+ },
+ "verification": {
+  "bn": "যাচাই",
+  "en": "Verification"
+ },
+ "verified": {
+  "bn": "যাচাইকৃত",
+  "en": "Verified"
+ },
+ "word": {
+  "bn": "শব্দ",
+  "en": "Word"
+ }
+}

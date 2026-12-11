@@ -1,7 +1,45 @@
-﻿import streamlit as st
-def page_header(title: str, subtitle: str = None):
-    st.title(title)
-    if subtitle: st.markdown(f"<p style='color: var(--text-muted); font-size: 1.05rem; margin-top: -10px; margin-bottom: 25px;'>{subtitle}</p>", unsafe_allow_html=True)
+import html
+
+import streamlit as st
+
+from utils import i18n
+
+
+def page_header(title: str, subtitle: str | None = None):
+    """Page title, the other-language title in small type, and a one-line description.
+
+    `title` is a page key (e.g. "review", looked up as page.review.title) or plain text.
+    """
+    if f"page.{title}.title" in i18n.catalogue("en"):
+        key = title
+        title = i18n.t(f"page.{key}.title")
+        other = i18n.alt(f"page.{key}.title")
+        subtitle = i18n.t(f"page.{key}.subtitle") if subtitle is None else subtitle
+    else:
+        other = ""
+    alt_html = (f"<span class='anv-page-alt' lang='{i18n.other_language()}'>{html.escape(other)}</span>"
+                if other and other != title and i18n.bilingual_terms() else "")
+    sub_html = f"<p class='anv-page-sub'>{html.escape(subtitle)}</p>" if subtitle else ""
+    st.markdown(f"<header class='anv-page-head' lang='{i18n.current_language()}'><h1>{html.escape(title)}</h1>{alt_html}{sub_html}</header>",
+                unsafe_allow_html=True)
+
+
+def sidebar_context(project_name: str | None, document_label: str | None):
+    """Current project and document, shown under the logo in the sidebar."""
+    doc = html.escape(document_label) if document_label else f"<span class='anv-muted'>{html.escape(i18n.t('sidebar.no_document'))}</span>"
+    proj = f"<div class='anv-ctx-value'>{html.escape(project_name)}</div>" if project_name else ""
+    st.sidebar.markdown(
+        f"<div class='anv-context'><div class='anv-ctx-label'>{html.escape(i18n.t('sidebar.project'))} · {html.escape(i18n.t('sidebar.document'))}</div>"
+        f"{proj}<div class='anv-ctx-value'>{doc}</div></div>", unsafe_allow_html=True)
+
+
+def footer(version: str):
+    st.markdown(
+        f"<footer class='anv-footer'>{html.escape(i18n.t('brand.name'))} · {html.escape(i18n.t('footer.credit'))} · "
+        f"{html.escape(i18n.t('footer.version', version=version))} · {html.escape(i18n.t('footer.local'))}</footer>",
+        unsafe_allow_html=True)
+
+
 def _fmt(value):
     if isinstance(value, bool):
         return str(value)
