@@ -88,7 +88,7 @@ def _known_roots(existing_entities) -> dict:
     return known
 
 
-def _passage_candidates(p, cat_map, known, person_cat_id, names=None, places=None, phrases=None):
+def _passage_candidates(p, cat_map, known, person_cat_id, names=None, places=None, phrases=None, lex=None):
     text = p["plain_text"]
     known_spelling = {spelling_key(k): v for k, v in known.items()}
     tokens = tokenize(text)
@@ -135,6 +135,59 @@ def _passage_candidates(p, cat_map, known, person_cat_id, names=None, places=Non
             break
         if not matched:
             i += 1
+
+    # 2a. researcher's lexicon (birds, fish, plants, places ...): known kinds of things, in any inflected form
+    if lex:
+        lex_exact, lex_spell, max_words = lex
+        i = 0
+        while i < n:
+            if i in covered_by_known:
+                i += 1
+                continue
+            hit = None
+            for size in range(min(max_words, n - i), 0, -1):
+                window = tokens[i:i + size]
+                if any(not _adjacent(text, window[k], window[k + 1]) for k in range(size - 1)) or any((i + k) in covered_by_known for k in range(size)):
+                    continue
+                last = window[-1]["surface"]
+                prefix = " ".join(t["surface"] for t in window[:-1])
+                prefix = prefix + " " if prefix else ""
+                if size == 1:   # joined kind-word: আমগাছে, কাশফুলের, রুইমাছ -> the species part
+                    for head in ("গাছ", "ফুল", "মাছ", "পাখি", "লতা", "পোকা"):
+                        pos = last.find(head)
+                        if pos >= 2 and _norm(last[:pos]) in lex_exact:
+                            rest = last[pos + len(head):]
+                            if rest in ("", "ে", "ের", "র", "েরা", "রা", "টা", "টি", "গুলো", "তে", "কে", "য়"):
+                                hit = (1, last[:pos], head + rest, f"joined '{head}'", lex_exact[_norm(last[:pos])])
+                                break
+                    if hit:
+                        break
+                if _norm(prefix + last) not in lex_exact and (is_function_word(last) or is_verb(last)):
+                    continue
+                stem, suffix, label = base_form(last, accept=lambda x: _norm(prefix + x) in lex_exact)
+                entry = lex_exact.get(_norm(prefix + stem)) if stem else None
+                if not stem:
+                    stem, suffix, label = base_form(last, accept=lambda x: len(prefix + x) >= 4 and spelling_key(prefix + x) in lex_spell)
+                    entry = lex_spell.get(spelling_key(prefix + stem)) if stem else None
+                if entry:
+                    hit = (size, stem, suffix, label, entry)
+                    break
+            if hit:
+                size, stem, suffix, label, entry = hit
+                start, end = tokens[i]["start"], tokens[i + size - 1]["start"] + len(stem)
+                note = f"Lexicon: {entry.get('group_label') or 'word list'}"
+                if entry.get("scientific_name"):
+                    note += f" · {entry['scientific_name']}"
+                if entry.get("wikidata_id"):
+                    note += f" · Wikidata {entry['wikidata_id']}"
+                note += f" · source: {entry.get('source', '?')}"
+                if suffix:
+                    note += f"; case suffix '-{suffix}' ({label}) left out of the span"
+                found.append(_make_cand(p, text[start:end], start, end, entry["category_id"], 0.8, "lexicon", note))
+                covered_by_known.update(range(i, i + size))
+                i += size
+            else:
+                i += 1
 
     # 2b. names discovered from kāraka evidence over the whole document -------------------------
     for i, tok in enumerate(tokens):
@@ -232,6 +285,21 @@ def _passage_candidates(p, cat_map, known, person_cat_id, names=None, places=Non
     return found
 
 
+def _lexicon_index(lexicon, known, rejected):
+    """(exact {norm form: entry}, spelling {key: entry}, longest phrase in words). Entity names in `known` win."""
+    exact, spell, longest = {}, {}, 1
+    for e in lexicon:
+        forms = [e["term"]] + [v.strip() for v in str(e.get("variants") or "").split(",") if v.strip()]
+        for f in forms:
+            k = _norm(f)
+            if len(k) < 2 or k in known or k in rejected or is_function_word(f) or (" " not in f and is_verb(f)):
+                continue
+            exact.setdefault(k, e)
+            spell.setdefault(spelling_key(f), e)
+            longest = max(longest, len(f.split()))
+    return exact, spell, min(longest, MAX_PHRASE_TOKENS)
+
+
 def _resolve_overlaps(cands):
     """Keep the strongest of any overlapping spans (higher confidence, then longer)."""
     ordered = sorted(cands, key=lambda c: (-c["confidence_score"], -(c["char_end"] - c["char_start"]), c["char_start"]))
@@ -242,14 +310,19 @@ def _resolve_overlaps(cands):
     return sorted(kept, key=lambda c: c["char_start"])
 
 
-def extract_candidates(passages: list, cat_map: dict, existing_entities: list, progress_callback=None, rejected_surfaces=None) -> list[dict]:
+def extract_candidates(passages: list, cat_map: dict, existing_entities: list, progress_callback=None, rejected_surfaces=None, lexicon=None) -> list[dict]:
     """`rejected_surfaces`: forms the researcher already rejected; they are never proposed again."""
     known = _known_roots(existing_entities)
     rejected = {_norm(x) for x in (rejected_surfaces or [])}
     person_cat_id = category_for("person", cat_map)
     total = len(passages)
     all_candidates = []
+    lex = _lexicon_index(lexicon, known, rejected) if lexicon else None
     names = karaka.discover_names(passages, tokenize, _norm, known, rejected) if person_cat_id is not None else {}
+    if lex:   # a word the lexicon knows (শালিক, রুই) is a kind of thing, not a personal name
+        for term in list(names):
+            if _norm(term) in lex[0]:
+                names.pop(term)
     places, phrases = named_heads.discover(passages, tokenize, _norm, known, rejected)
     for stem in list(names):
         if stem in places:   # used both as an agent and as a place: compare the two kinds of evidence
@@ -263,7 +336,7 @@ def extract_candidates(passages: list, cat_map: dict, existing_entities: list, p
 
     for idx, p in enumerate(passages):
         if p["plain_text"].strip():
-            all_candidates.extend(_resolve_overlaps(_passage_candidates(p, cat_map, known, person_cat_id, names, places, phrases)))
+            all_candidates.extend(_resolve_overlaps(_passage_candidates(p, cat_map, known, person_cat_id, names, places, phrases, lex)))
         if progress_callback:
             progress_callback(idx + 1, total)
 
@@ -283,7 +356,7 @@ def extract_candidates(passages: list, cat_map: dict, existing_entities: list, p
         if c["recognition_method"] == "grammar_compound" and n == 1:
             c["confidence_score"] = min(c["confidence_score"], 0.6)   # a one-off modifier+noun is rarely a name
             c["contextual_evidence"] += "; single occurrence, unconfirmed"
-        elif not c["recognition_method"].startswith(("dictionary", "karaka_", "named_")) and n > 1:
+        elif not c["recognition_method"].startswith(("dictionary", "karaka_", "named_", "lexicon")) and n > 1:
             c["confidence_score"] = round(min(0.97, c["confidence_score"] + min(0.08, 0.02 * (n - 1))), 3)
             c["contextual_evidence"] += f"; same form recurs {n}× in this run"
     return unique

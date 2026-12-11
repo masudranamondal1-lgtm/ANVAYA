@@ -45,11 +45,12 @@ def base_name(name: str) -> str:
 
 
 _SPELLING_RULES = [("চ্ছ", "ছ"), ("ী", "ি"), ("ূ", "ু"), ("ণ", "ন"), ("ষ", "শ"), ("স", "শ"), ("ৎ", "ত"), ("ঋ", "রি"),
-                   ("য়", "য়"), ("ড়", "ড়"), ("ঢ়", "ঢ়"), ("ঁ", ""), ("\u200c", ""), ("\u200d", "")]
+                   ("য়", "য়"), ("ড়", "ড়"), ("ঢ়", "ঢ়"), ("\u200c", ""), ("\u200d", "")]
 
 
 def spelling_key(s: str) -> str:
-    """A key that is equal for common Bengali spelling variants (ইচ্ছামতী / ইছামতী / ইছামতি, মণ্ডল / মন্ডল)."""
+    """A key that is equal for common Bengali spelling variants (ইচ্ছামতী / ইছামতী / ইছামতি, মণ্ডল / মন্ডল).
+    চন্দ্রবিন্দু is kept: it often separates different words (কাঁটা / কাটা, চাঁপা / চাপা)."""
     k = unicodedata.normalize("NFC", s or "").strip().lower()
     for a, b in _SPELLING_RULES:
         k = k.replace(a, b)

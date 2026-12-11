@@ -6,7 +6,7 @@ import html
 import pandas as pd
 import streamlit as st
 
-from database import db, entity_ops as ops
+from database import db, entity_ops as ops, lexicon
 from modules.bengali_nlp import variants
 from modules.bengali_nlp.morphology.suffixes import suffix_splits
 
@@ -72,7 +72,12 @@ def render_grouped(doc_id: str, profile_id: int, categories, min_conf: float) ->
         decision = st.radio("Decision", DECISIONS, index=1 if match_id else 0, horizontal=True, key=f"grp_dec_{doc_id}_{form}_{match_id}")
         cat_names = [c["name"] for c in categories]
         target = None
+        with db.get_connection() as conn:
+            lex_entry = lexicon.lookup(conn, profile_id, span)
         if decision == "Create new entity":
+            if lex_entry:
+                st.caption(f"From the lexicon: {lex_entry['group_label'] or ''} {('· ' + lex_entry['scientific_name']) if lex_entry['scientific_name'] else ''} "
+                           f"{('· Wikidata ' + lex_entry['wikidata_id']) if lex_entry['wikidata_id'] else ''}")
             c1, c2 = st.columns([1.4, 1])
             name = c1.text_input("Entity name", value=variants.base_name(span) if g["methods"] and "fused" in g["methods"] else span,
                                  key=f"grp_name_{doc_id}_{form}_{span}")
@@ -103,7 +108,18 @@ def render_grouped(doc_id: str, profile_id: int, categories, min_conf: float) ->
                     else:
                         if decision == "Create new entity":
                             alias_text = ", ".join(a.strip() for a in aliases.split(",") if a.strip() and a.strip() != name.strip()) or None
-                            target = ops.create_entity(conn, profile_id, name, dict((c["name"], c["category_id"]) for c in categories)[cat], alias_text)
+                            desc = None
+                            if lex_entry and (lex_entry["scientific_name"] or lex_entry["wikidata_id"]):
+                                desc = "; ".join(x for x in (lex_entry["scientific_name"] and f"Scientific name: {lex_entry['scientific_name']}",
+                                                              lex_entry["wikidata_id"] and f"Wikidata: {lex_entry['wikidata_id']}") if x)
+                            target = ops.create_entity(conn, profile_id, name, dict((c["name"], c["category_id"]) for c in categories)[cat], alias_text, desc)
+                            if lex_entry and lex_entry["wikidata_id"]:
+                                db.init_external_authorities(conn)
+                                auth = conn.execute("SELECT authority_id FROM external_authorities WHERE namespace = 'wikidata'").fetchone()
+                                if auth:
+                                    db.add_entity_identifier(conn, target, auth[0], lex_entry["wikidata_id"],
+                                                             f"http://www.wikidata.org/entity/{lex_entry['wikidata_id']}", lex_entry["term"],
+                                                             researcher_note="From the Wikidata lexicon seed")
                         if not target:
                             raise ValueError("Choose the entity to link to.")
                         linked, skipped = ops.accept_candidates_by_surface(conn, doc_id, form, target, rel_start, rel_end, span)

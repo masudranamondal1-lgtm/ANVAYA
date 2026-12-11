@@ -20,8 +20,8 @@ import pydeck as pdk
 from database import db
 from modules import parser, exporter, ai_recognizer, text_analysis
 from modules.bengali_nlp import span_editor
-from ui import theme, components, decorations, settings_page, entity_catalogue, relationship_manager, review_queue
-from database import entity_ops, repair as data_repair
+from ui import theme, components, decorations, settings_page, entity_catalogue, relationship_manager, review_queue, lexicon_page
+from database import entity_ops, repair as data_repair, lexicon as lexicon_store
 from modules.bengali_nlp import variants as name_variants
 
 st.set_page_config(page_title="TextEncode", page_icon="📖", layout="wide", initial_sidebar_state="expanded")
@@ -887,6 +887,16 @@ def page_entities() -> None:
         else:
             st.info("No pending candidates. Run a search above.")
 
+def page_lexicon() -> None:
+    components.page_header("Lexicon", "Word lists of birds, fish, insects, plants, places … used to recognise kinds of things.")
+    with db.get_connection() as conn:
+        documents = db.list_documents(conn)
+        profile = get_active_profile(conn)
+    if not profile:
+        render_empty("Select a taxonomy profile first.")
+        return
+    lexicon_page.render(profile["profile_id"], documents)
+
 def page_relationships() -> None:
     components.page_header("Relationship Management", "Link finalised entities, review co-occurrence suggestions, edit, delete and document evidence.")
     with db.get_connection() as conn:
@@ -948,7 +958,9 @@ def page_ai_review() -> None:
                 progress.progress(current / total if total else 1.0, text=f"Scanning passage {current} of {total}")
             with db.get_connection() as conn:
                 never_suggest = entity_ops.suppressed_forms(conn)   # only words the researcher explicitly excluded
-            found = ai_recognizer.recognize_candidates(passages, category_map, entities, progress_callback=progress_update, rejected_surfaces=never_suggest)
+                word_lists = lexicon_store.active_lexicon(conn, profile_id)
+            found = ai_recognizer.recognize_candidates(passages, category_map, entities, progress_callback=progress_update,
+                                                       rejected_surfaces=never_suggest, lexicon=word_lists)
             with db.get_connection() as conn:
                 removed = db.clear_pending_candidates(conn, doc_id) if st.session_state.get("ai_review_replace_pending", True) else 0
                 count = db.bulk_save_candidates(conn, found)
@@ -1375,6 +1387,7 @@ navigation = st.navigation({
     ],
     "Configuration": [
         st.Page(page_taxonomy_manager, title="Taxonomy Manager", icon=":material/account_tree:"),
+        st.Page(page_lexicon, title="Lexicon", icon=":material/menu_book:"),
         st.Page(page_trash, title="Trash & Recovery", icon=":material/delete:"),
         st.Page(page_export, title="Export Centre", icon=":material/download:"),
         st.Page(settings_page.render_settings, title="Settings", icon=":material/settings:"),

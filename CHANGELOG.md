@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased - Lexicon (birds, fish, insects, plants, places ...)
+
+- New Lexicon page (`ui/lexicon_page.py`, `database/lexicon.py`): word lists per category with provenance (source, Wikidata item, date), enable/disable, edit, delete, CSV export.
+- One-time Wikidata seed (`modules/lexicon_wikidata.py`): birds, fish, insects, mammals, reptiles, amphibians, arachnids, molluscs, crustaceans, plants, fungi, settlements and rivers/lakes in India and Bangladesh. Item ids are verified against their English names (and corrected by name search) before downloading; results are previewed before saving; the SPARQL can be run manually and the CSV imported. Only the query is sent.
+- Proposals from the researcher's texts (`modules/lexicon_text.py`): words before or joined to a kind-word (পাখি, মাছ, গাছ, ফুল, লতা, পোকা, সাপ ...), with counts, share and examples; genitive forms merged; number words excluded.
+- Import of TXT/CSV/TSV word lists (including Wikidata Query Service CSV) and manual entry.
+- Recognition matches enabled lexicon words in any inflected form, joined forms (আমগাছে, কাশফুলের), variants and spelling variants (method `lexicon`, 0.8); entity names win; lexicon words are not taken as personal names.
+- Creating an entity from a lexicon suggestion fills in the scientific name and records the Wikidata identifier.
+- Spelling variants keep চন্দ্রবিন্দু (চাঁপা is not চাপা).
+
+
 ## Unreleased - second page-by-page audit
 
 - Bengali spelling variants are one name (চ্ছ/ছ, ী/ি, ূ/ু, ণ/ন, শ/ষ/স, ৎ/ত, চন্দ্রবিন্দু): ইচ্ছামতী/ইছামতী/ইছামতি match the same entity (dictionary match at 0.85, variant suggestions, preselection).
