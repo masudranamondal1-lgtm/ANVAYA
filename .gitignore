@@ -30,3 +30,6 @@ Thumbs.db
 
 # Personal interface settings (theme, language, reading)
 anvaya_settings.json
+
+# Wikidata look-up results (re-creatable)
+anvaya_wikidata_cache.json

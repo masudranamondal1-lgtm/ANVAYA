@@ -16,6 +16,7 @@ DEFAULTS: dict[str, Any] = {
     "theme_mode": "Warm Ivory",
     "language": "en",
     "bilingual_terms": True,
+    "wikidata_autolookup": False,
     "reading_font_size": 1.15,
     "reading_line_height": 1.8,
     "reading_width": 800,
@@ -50,6 +51,8 @@ def _clean(data: dict[str, Any]) -> dict[str, Any]:
             out[key] = value if value in ("en", "bn") else "en"
         elif key == "bilingual_terms":
             out[key] = value if isinstance(value, bool) else True
+        elif key == "wikidata_autolookup":
+            out[key] = value if isinstance(value, bool) else False
         else:
             try:
                 low, high = _LIMITS[key]

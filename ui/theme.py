@@ -147,6 +147,17 @@ mark {{
 .anv-muted {{ color: var(--text-muted); font-family: Inter, 'Noto Serif Bengali', sans-serif; }}
 .anv-editorial {{ font-family: var(--font-display-bn); color: {c['sepia']}; font-size: 1.15rem; margin: -0.5rem 0 1rem; }}
 .anv-footer {{ margin-top: 3rem; padding-top: 0.75rem; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 0.78rem; }}
+/* Candidate Review card */
+.anv-card-head {{ margin-bottom: 0.4rem; }}
+.anv-state {{ font-size: 0.78rem; color: var(--text-muted); }}
+.anv-word {{ font-family: var(--font-display-bn); font-size: 2.4rem; line-height: 1.25; margin: 0.15rem 0 0.35rem; }}
+.anv-chips {{ display: flex; flex-wrap: wrap; gap: 0.4rem 0.6rem; align-items: center; }}
+.anv-chip {{ display: inline-flex; align-items: center; gap: 0.35rem; border: 1px solid var(--border); border-radius: 3px; padding: 0.1rem 0.55rem; font-size: 0.82rem; }}
+.anv-dot {{ width: 0.5rem; height: 0.5rem; border-radius: 50%; display: inline-block; }}
+.anv-tag {{ font-size: 0.78rem; color: {c['sepia']}; border-bottom: 1px dotted {c['sepia']}; }}
+.anv-meta {{ font-size: 0.78rem; color: var(--text-muted); }}
+.anv-subhead {{ font-size: 0.78rem; color: var(--text-muted); margin: 0.75rem 0 0.25rem; padding-top: 0.6rem; border-top: 1px solid var(--border); }}
+.anv-example {{ font-family: var(--font-reading); font-size: 1.02rem; line-height: 1.85; padding: 0.35rem 0; border-bottom: 1px solid var(--border); }}
 /* Larger sidebar logo (seal + ANVAYA / অন্বয়) */
 [data-testid="stSidebarLogo"] {{ height: 3rem !important; max-width: 100% !important; }}
 .reader-container {{

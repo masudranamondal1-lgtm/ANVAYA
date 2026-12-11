@@ -18,7 +18,7 @@ import streamlit as st
 import pydeck as pdk
 
 from database import db
-from modules import parser, exporter, ai_recognizer, text_analysis
+from modules import parser, exporter, ai_recognizer, text_analysis, wikidata_lookup
 from modules.bengali_nlp import span_editor
 from ui import theme, components, decorations, settings_page, help_page, dashboard_page, reader_page, nav, entity_catalogue, relationship_manager, review_queue, lexicon_page, place_data_tab
 from database import entity_ops, repair as data_repair, lexicon as lexicon_store
@@ -856,30 +856,41 @@ def _candidate_phrase_options(passage_text: str, start: int, end: int) -> dict[s
     return spans
 
 def page_ai_review() -> None:
+    t = i18n.t
     components.page_header("review")
     with db.get_connection() as conn:
         documents = db.list_documents(conn)
         profile = get_active_profile(conn)
     if not documents or not profile:
-        st.info("Import documents and configure a taxonomy profile first.")
+        st.info(t("review.setup"))
         return
     profile_id = profile["profile_id"]
     with db.get_connection() as conn:
         categories = db.get_categories(conn, profile_id)
         entities = db.get_entities(conn, profile_id)
     doc_options = make_document_options(documents)
-    selected_doc = st.selectbox("Document", list(doc_options), key="ai_review_doc_v2")
+    top1, top2 = st.columns([3, 1.3], vertical_alignment="bottom")
+    selected_doc = top1.selectbox(t("reader.document"), list(doc_options), key="ai_review_doc_v2")
     doc_id = doc_options[selected_doc]
+    st.session_state.selected_doc = doc_id
     category_map = {c["name"].lower(): c["category_id"] for c in categories}
-    st.checkbox("Replace unreviewed suggestions when re-running", value=True, key="ai_review_replace_pending",
-                help="Only suggestions still marked pending are replaced. Accepted and rejected suggestions and all linked mentions are never touched.")
-    if st.button("Run Entity Recognition", type="primary", key="run_ai_recognition_v2"):
-        progress = st.progress(0.0, text="Preparing recognition...")
+    with top2.popover(t("review.filters"), width="stretch"):
+        min_conf = st.slider(t("review.min_conf"), 0.0, 1.0, 0.7, 0.05, key="ai_review_min_conf", help=t("review.min_conf.help"))
+    with st.expander(t("review.run.title"), expanded=False):
+        st.checkbox(t("review.replace"), value=True, key="ai_review_replace_pending", help=t("review.replace.help"))
+        auto = st.toggle(t("review.wd.auto"), value=bool(st.session_state.get("wikidata_autolookup", False)), key="ai_review_wd_auto",
+                         help=t("review.wd.auto.help"))
+        if auto != bool(st.session_state.get("wikidata_autolookup", False)):
+            st.session_state["wikidata_autolookup"] = auto
+            app_settings.save_from_session(st.session_state)
+        run = st.button(t("review.run"), type="primary", key="run_ai_recognition_v2")
+    if run:
+        progress = st.progress(0.0, text=t("review.run.preparing"))
         try:
             with db.get_connection() as conn:
                 passages = db.get_passages(conn, doc_id)
             def progress_update(current, total):
-                progress.progress(current / total if total else 1.0, text=f"Scanning passage {current} of {total}")
+                progress.progress(current / total if total else 1.0, text=t("review.run.scanning", current=current, total=total))
             with db.get_connection() as conn:
                 never_suggest = entity_ops.suppressed_forms(conn)   # only words the researcher explicitly excluded
                 word_lists = lexicon_store.active_lexicon(conn, profile_id)
@@ -889,17 +900,29 @@ def page_ai_review() -> None:
                 removed = db.clear_pending_candidates(conn, doc_id) if st.session_state.get("ai_review_replace_pending", True) else 0
                 count = db.bulk_save_candidates(conn, found)
             progress.empty()
-            st.success(f"{count} candidate(s) added to the review queue." + (f" {removed} older unreviewed suggestion(s) were replaced." if removed else ""))
+            st.session_state["ai_review_flash"] = t("review.run.done", count=count) + (" " + t("review.run.replaced", count=removed) if removed else "")
+            if st.session_state.get("wikidata_autolookup", False):
+                with db.get_connection() as conn:
+                    words = [g["surface_form"] for g in entity_ops.pending_groups(conn, doc_id, 0.0)]
+                missing = [w for w in words if w not in wikidata_lookup.cached(words)]
+                if missing:
+                    flash = st.session_state["ai_review_flash"]
+                    review_queue.run_lookup(missing)
+                    st.session_state["ai_review_flash"] = flash + " " + st.session_state.get("ai_review_flash", "")
             safe_rerun()
         except Exception as exc:
+            if type(exc).__name__ in ("RerunException", "StopException"):
+                raise
             progress.empty()
-            st.error(f"Recognition failed: {exc}")
-    min_conf = st.slider("Minimum confidence", 0.0, 1.0, 0.7, 0.05, key="ai_review_min_conf",
-                         help="Weaker suggestions (for example kind-terms such as 'ভেটকি মাছ') stay in the queue but are hidden until you lower this.")
+            st.error(t("review.run.failed", error=exc))
     if st.session_state.get("ai_review_flash"):
         st.success(st.session_state.pop("ai_review_flash"))
-    view = st.radio("View", ["Review by word (recommended)", "One by one", "Decisions & corrections"], horizontal=True, key="ai_review_view",
-                    label_visibility="collapsed")
+    if st.session_state.get("ai_review_flash_error"):
+        st.warning(st.session_state.pop("ai_review_flash_error"))
+    views = ["Review by word (recommended)", "One by one", "Decisions & corrections"]
+    view_keys = {"Review by word (recommended)": "by_word", "One by one": "each", "Decisions & corrections": "decisions"}
+    view = st.segmented_control(t("review.view"), views, default=views[0], key="ai_review_view",
+                                format_func=lambda v: t(f"review.view.{view_keys[v]}"), label_visibility="collapsed") or views[0]
     if view.startswith("Review by word"):
         review_queue.render_grouped(doc_id, profile_id, categories, min_conf)
     elif view == "One by one":

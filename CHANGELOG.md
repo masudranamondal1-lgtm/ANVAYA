@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0 (in progress) - stage 4b: Candidate Review with Wikidata
+
+- Candidate Review (`ui/review_queue.py`): one word at a time, with Previous / Next / Skip; the word large, its suggested category as a coloured label, how it was suggested (dictionary-based, grammar-based, rule-based), count and confidence, and a "machine suggestion · review pending" state. Decision and action buttons come before the examples; 2 examples are shown, the rest in a fold-out. Views: One word at a time, Each occurrence, Decisions and corrections. Recognition settings and the confidence filter are folded away.
+- Wikidata look-up (`modules/wikidata_lookup.py`): a button looks up the pending words (and their forms without a case ending) in batches; only the words are sent, never passages; results are kept in `anvaya_wikidata_cache.json` beside the database, so no word is looked up twice. Each card shows the matching items with description and type, marks the one whose type agrees with the suggested category (✓), and records its identifier on accept; places also receive Wikidata coordinates if they have none. Disambiguation pages and name-only items are left out.
+- "Words where Wikidata agrees with the suggested category": a table of planned actions (link to an existing entity or create one, the case ending left out) to accept together after a confirmation tick.
+- Settings → Wikidata, and Run recognition: an optional automatic look-up of new suggestions after each run, off by default.
+- When Wikidata cannot be reached, a short message says so and nothing changes.
+
 ## 1.0.0 (in progress) - stage 4a: Reader and Dashboard
 
 - Reader (`ui/reader_page.py`, `ui/reader_view.py`): a centred book page with paragraph numbers in the margin (Bengali digits in the Bengali interface) for citation; passage IDs on hover. Select any word or phrase and press Annotate to link it to an existing entity or create one; by default the word is marked without its case ending (নীলকুঠির → নীলকুঠি), with the whole selection or single words as alternatives. The selection is checked against the stored passage before saving (an ambiguous mismatch is refused, never guessed). Copying text works as usual.

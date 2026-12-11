@@ -39,6 +39,14 @@ def render_settings():
         st.rerun()
 
     st.divider()
+    st.subheader(t("settings.wikidata"))
+    auto = st.checkbox(t("settings.wikidata.auto"), value=bool(st.session_state.get("wikidata_autolookup", False)),
+                       help=t("review.wd.auto.help"))
+    if auto != bool(st.session_state.get("wikidata_autolookup", False)):
+        st.session_state.wikidata_autolookup = auto
+        _save()
+        st.rerun()
+    st.divider()
     st.subheader(t("settings.reading"))
     col1, col2, col3 = st.columns(3)
     with col1: font_size = st.slider(t("settings.font_size"), 0.8, 1.5, float(st.session_state.get("reading_font_size", 1.15)), 0.05)
@@ -52,7 +60,7 @@ def render_settings():
         st.rerun()
 
     def _reset():
-        keep = ("language", "bilingual_terms")
+        keep = ("language", "bilingual_terms", "wikidata_autolookup")
         st.session_state.update({k: v for k, v in app_settings.DEFAULTS.items() if k not in keep})
         _save()
 
