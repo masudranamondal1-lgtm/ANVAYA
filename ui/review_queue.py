@@ -171,6 +171,120 @@ def _go(key: str, value: str) -> None:
     st.session_state[key] = value
 
 
+def _example(text: str, start: int, end: int, width: int = 45) -> str:
+    """A short plain-text context with the word in [brackets], for the table."""
+    a = bengali_text.cluster_start(text, max(0, start - width))
+    b = bengali_text.cluster_end(text, min(len(text), end + width))
+    s, e = bengali_text.display_span(text, start, end)
+    return ("…" if a else "") + text[a:s] + "[" + text[s:e] + "]" + text[e:b] + ("…" if b < len(text) else "")
+
+
+DECIDE = ["", "accept", "reject", "never"]
+
+
+def render_table(doc_id: str, profile_id: int, categories, min_conf: float) -> None:
+    """All pending words at once: decide, edit the text to link, the name and the category, then apply together."""
+    t = i18n.t
+    with db.get_connection() as conn:
+        groups = ops.pending_groups(conn, doc_id, min_conf)
+        entities = [dict(e) for e in db.get_entities(conn, profile_id)]
+        firsts = {g["surface_form"]: ops.group_samples(conn, doc_id, g["surface_form"], limit=1) for g in groups}
+    if not groups:
+        st.info(t("review.none"))
+        return
+    st.session_state["active_profile_id"] = profile_id
+    cat_name = {c["category_id"]: c["name"] for c in categories}
+    cat_by_label = {i18n.category(c["name"]): c["category_id"] for c in categories}
+    by_id = {e["entity_id"]: e for e in entities}
+    _wikidata_panel(doc_id, groups, cat_name)
+    found = wikidata_lookup.cached([g["surface_form"] for g in groups])
+    st.caption(t("table.hint"))
+
+    rows, meta = [], []
+    for g in groups:
+        form = g["surface_form"]
+        sample = (firsts.get(form) or [None])[0]
+        match_id, _how = variants.match_entity(form, entities)
+        if not match_id:
+            for stem, *_ in suffix_splits(form)[:1]:
+                match_id, _how = variants.match_entity(stem, entities)
+        useful = wikidata_lookup.useful_items(found.get(form))
+        agree = useful[0] if useful and wikidata_lookup.agrees(useful[0], cat_name.get(g["category_id"])) else None
+        suggested_text = form
+        name = by_id[match_id]["canonical_name"] if match_id else form
+        rows.append({
+            "decision": "", "word": form, "times": g["n"],
+            "example": _example(sample["plain_text"], sample["char_start"], sample["char_end"]) if sample else "",
+            "text": suggested_text, "name": name,
+            "category": i18n.category(by_id[match_id]["category_name"]) if match_id else i18n.category(cat_name.get(g["category_id"])),
+            "links_to": by_id[match_id]["canonical_name"] if match_id else t("table.new"),
+            "wikidata": f"✓ {agree.get('label_bn') or agree.get('label_en')} ({agree['qid']})" if agree else "",
+            "method": ", ".join(_method_tags(g["methods"])),
+        })
+        meta.append({"g": g, "match": match_id, "agree": agree})
+    frame = pd.DataFrame(rows)
+    labels = {"": "—", "accept": t("table.accept"), "reject": t("table.reject"), "never": t("table.never")}
+    frame["decision"] = frame["decision"].map(labels)
+    version = st.session_state.get(f"tbl_v_{doc_id}", 0)
+    edited = st.data_editor(
+        frame, hide_index=True, width="stretch", height=min(40 + 35 * len(rows), 620), key=f"tbl_{doc_id}_{min_conf}_{version}",
+        disabled=["word", "times", "example", "links_to", "wikidata", "method"],
+        column_order=["decision", "word", "times", "text", "name", "category", "links_to", "example", "wikidata", "method"],
+        column_config={
+            "decision": st.column_config.SelectboxColumn(t("table.col.decision"), options=list(labels.values()), required=True, width=120),
+            "word": st.column_config.TextColumn(t("review.col.word"), width=140),
+            "times": st.column_config.NumberColumn(t("review.col.times"), format="%d", width=60),
+            "text": st.column_config.TextColumn(t("table.col.text"), help=t("table.col.text.help"), width=140),
+            "name": st.column_config.TextColumn(t("review.name"), help=t("table.col.name.help"), width=140),
+            "category": st.column_config.SelectboxColumn(t("review.category"), options=sorted(cat_by_label), width=150),
+            "links_to": st.column_config.TextColumn(t("table.col.links"), width=130),
+            "example": st.column_config.TextColumn(t("review.examples"), width=420),
+            "wikidata": st.column_config.TextColumn("Wikidata", width="small"),
+            "method": st.column_config.TextColumn(t("review.col.method"), width="small")})
+    back = {v: k for k, v in labels.items()}
+    chosen = [(m, r) for m, r in zip(meta, edited.to_dict("records")) if back.get(r["decision"], "")]
+    c1, c2 = st.columns([1.4, 3], vertical_alignment="center")
+    go = c1.button(t("table.apply", count=i18n.num(len(chosen))), type="primary", disabled=not chosen, key=f"tbl_go_{doc_id}")
+    c2.caption(t("table.apply.note"))
+    if not go:
+        return
+    done = {"linked": 0, "created": 0, "rejected": 0, "words": 0}
+    problems = []
+    with db.get_connection() as conn:
+        live = [dict(e) for e in db.get_entities(conn, profile_id)]
+        for m, r in chosen:
+            g, form, decision = m["g"], m["g"]["surface_form"], back[r["decision"]]
+            try:
+                if decision in ("reject", "never"):
+                    done["rejected"] += ops.reject_group(conn, doc_id, form, never_again=decision == "never")
+                    done["words"] += 1
+                    continue
+                text = (r["text"] or "").strip() or form
+                rel = form.find(text)
+                if rel < 0:
+                    raise ValueError(t("table.err.text", word=form, text=text))
+                name = (r["name"] or "").strip() or text
+                target, _how = variants.match_entity(name, live)
+                if not target:
+                    cat_id = cat_by_label.get(r["category"]) or g["category_id"]
+                    target = ops.create_entity(conn, profile_id, name, cat_id)
+                    live.append({"entity_id": target, "canonical_name": name, "alt_names": "", "category_name": cat_name.get(cat_id)})
+                    done["created"] += 1
+                if m["agree"]:
+                    attach_wikidata(conn, target, m["agree"], "Matched on Wikidata in Candidate Review (table)")
+                linked, _skipped = ops.accept_candidates_by_surface(conn, doc_id, form, target, rel, rel + len(text), text)
+                done["linked"] += linked
+                done["words"] += 1
+            except ValueError as exc:
+                problems.append(str(exc))
+    st.session_state[f"tbl_v_{doc_id}"] = version + 1
+    st.session_state["ai_review_flash"] = t("table.done", words=i18n.num(done["words"]), linked=i18n.num(done["linked"]),
+                                            created=i18n.num(done["created"]), rejected=i18n.num(done["rejected"]))
+    if problems:
+        st.session_state["ai_review_flash_error"] = " ".join(problems)
+    st.rerun()
+
+
 def render_grouped(doc_id: str, profile_id: int, categories, min_conf: float) -> None:
     t = i18n.t
     with db.get_connection() as conn:
@@ -194,14 +308,12 @@ def render_grouped(doc_id: str, profile_id: int, categories, min_conf: float) ->
     word_key = f"grp_word_{doc_id}"
     if st.session_state.get(word_key) not in by_form:
         st.session_state.pop(word_key, None)
-    nav1, nav2, nav3 = st.columns([5, 1, 1], vertical_alignment="bottom")
-    form = nav1.selectbox(t("review.word"), forms, key=word_key,
-                          format_func=lambda f: f"{f}  ·  {by_form[f]['n']}×  ·  {i18n.category(cat_name.get(by_form[f]['category_id']))}")
+    pending_next = st.session_state.pop(f"_grp_next_{doc_id}", None)
+    if pending_next in by_form:
+        st.session_state[word_key] = pending_next
+    form = st.selectbox(t("review.word"), forms, key=word_key,
+                        format_func=lambda f: f"{f}  ·  {by_form[f]['n']}×  ·  {i18n.category(cat_name.get(by_form[f]['category_id']))}")
     pos = forms.index(form)
-    nav2.button(t("common.previous"), key=f"grp_prev_{doc_id}", disabled=pos == 0, width="stretch",
-                on_click=_go, args=(word_key, forms[max(0, pos - 1)]))
-    nav3.button(t("common.next"), key=f"grp_next_{doc_id}", disabled=pos >= len(forms) - 1, width="stretch",
-                on_click=_go, args=(word_key, forms[min(len(forms) - 1, pos + 1)]))
     g = by_form[form]
     with db.get_connection() as conn:
         samples = ops.group_samples(conn, doc_id, form, limit=12)
@@ -278,10 +390,7 @@ def render_grouped(doc_id: str, profile_id: int, categories, min_conf: float) ->
                 if match_id and target == match_id:
                     st.caption(t("reader.annotate.preselected", how=match_how))
         label = t(f"review.apply.{DECISION_KEYS[decision]}", count=i18n.num(g["n"]), word=form)
-        b1, b2 = st.columns([3, 1])
-        apply = b1.button(label, type="primary", key=f"grp_apply_{doc_id}_{form}")
-        b2.button(t("common.skip"), key=f"grp_skip_{doc_id}_{form}", width="stretch", disabled=pos >= len(forms) - 1,
-                  on_click=_go, args=(word_key, forms[min(len(forms) - 1, pos + 1)]))
+        apply = st.button(label, type="primary", key=f"grp_apply_{doc_id}_{form}")
         if apply:
             try:
                 with db.get_connection() as conn:
@@ -312,6 +421,9 @@ def render_grouped(doc_id: str, profile_id: int, categories, min_conf: float) ->
                         linked, skipped = ops.accept_candidates_by_surface(conn, doc_id, form, target, rel_start, rel_end, span)
                         msg = t("review.done.linked", count=i18n.num(linked), word=span) + (" " + t("review.done.skipped", count=i18n.num(skipped)) if skipped else "")
                 st.session_state["ai_review_flash"] = msg
+                rest = [f for f in forms if f != form]
+                if rest:
+                    st.session_state[f"_grp_next_{doc_id}"] = rest[min(pos, len(rest) - 1)]   # move on to the next word
                 st.rerun()
             except ValueError as exc:
                 st.error(str(exc))

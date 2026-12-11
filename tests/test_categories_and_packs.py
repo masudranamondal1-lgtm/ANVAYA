@@ -30,6 +30,7 @@ def world(tmp_path):
 def _app(path, page, state=None):
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_string(WRAPPER.format(root=APP.parent, db=path, app=APP, page=page), default_timeout=90)
+    at.session_state["ai_review_view"] = "Review by word (recommended)"   # these tests use the word-by-word card
     for k, v in (state or {}).items():
         at.session_state[k] = v
     at.run()

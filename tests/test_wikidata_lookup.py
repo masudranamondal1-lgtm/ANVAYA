@@ -121,6 +121,7 @@ def world(tmp_path):
 def _app(world, **state):
     from streamlit.testing.v1 import AppTest
     path, doc, calls = world
+    state.setdefault("ai_review_view", "Review by word (recommended)")
     at = AppTest.from_string(WRAPPER.format(root=ROOT, db=path, app=ROOT / "app.py", fake=json.dumps(FAKE, ensure_ascii=False), calls=calls),
                              default_timeout=90)
     for k, v in state.items():

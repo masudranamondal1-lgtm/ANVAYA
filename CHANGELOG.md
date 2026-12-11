@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0 (in progress) - Candidate Review: table view by default
+
+- New default view, "All words (table)": every pending word in one table with its count, an example in context, what it would link to and any agreeing Wikidata match. Choose a decision (Accept, Reject, Never suggest) for as many words as you like, edit the text to link (for example drop a case ending), the entity name or the category in place, and press Apply once. A name that matches an existing entity or one of its other names links to it; otherwise a new entity is created. Text that is not part of the word is refused and the word stays pending.
+- "Word by word" keeps the single word list and moves to the next word by itself after each decision; the Previous, Next and Skip buttons are gone.
+- "Each occurrence" and "Decisions and corrections" are unchanged.
+
 ## 1.0.0 (in progress) - stage 4b fixes: cleaner review queue, better Wikidata matches
 
 - Recognition never suggests text you have already linked (with or without its case ending). Previously a word linked as নীলকুঠি was suggested again as নীলকুঠির on the next run: on Ichhamati about a quarter of the pending queue (395 of 1,614) repeated linked text.

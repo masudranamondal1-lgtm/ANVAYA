@@ -932,11 +932,13 @@ def page_ai_review() -> None:
                 n = entity_ops.clear_linked_pending(conn, doc_id)
             st.session_state["ai_review_flash"] = t("review.dup.done", count=i18n.num(n))
             st.rerun()
-    views = ["Review by word (recommended)", "One by one", "Decisions & corrections"]
-    view_keys = {"Review by word (recommended)": "by_word", "One by one": "each", "Decisions & corrections": "decisions"}
+    views = ["Review table", "Review by word (recommended)", "One by one", "Decisions & corrections"]
+    view_keys = {"Review table": "table", "Review by word (recommended)": "by_word", "One by one": "each", "Decisions & corrections": "decisions"}
     view = st.segmented_control(t("review.view"), views, default=views[0], key="ai_review_view",
                                 format_func=lambda v: t(f"review.view.{view_keys[v]}"), label_visibility="collapsed") or views[0]
-    if view.startswith("Review by word"):
+    if view == "Review table":
+        review_queue.render_table(doc_id, profile_id, categories, min_conf)
+    elif view.startswith("Review by word"):
         review_queue.render_grouped(doc_id, profile_id, categories, min_conf)
     elif view == "One by one":
         _review_one_by_one(doc_id, profile_id, categories, min_conf)

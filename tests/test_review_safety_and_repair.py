@@ -26,8 +26,7 @@ exec(compile(open(r"{app}", encoding="utf-8").read(), "app.py", "exec"))
 def _app(path, page="Candidate Review", view=None):
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_string(WRAPPER.format(root=APP.parent, db=path, app=APP, page=page), default_timeout=90)
-    if view:
-        at.session_state["ai_review_view"] = view
+    at.session_state["ai_review_view"] = view or "Review by word (recommended)"
     at.run()
     assert [e.value for e in at.exception] == []
     return at
