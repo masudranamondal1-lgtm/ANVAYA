@@ -410,9 +410,13 @@ def save_mention(conn, *, entity_id, doc_id, passage_id, surface_form, char_star
     return mention_id
 
 def get_mentions_for_document(conn, doc_id): return conn.execute("SELECT * FROM mentions WHERE doc_id = ? AND char_start IS NOT NULL AND deleted_at IS NULL", (doc_id,)).fetchall()
-def get_candidates_paginated(conn, doc_id, limit=10, offset=0):
-    return conn.execute("SELECT c.*, p.plain_text as passage_text, cat.name as suggested_category_name FROM entity_candidates c JOIN passages p ON c.passage_id = p.passage_id LEFT JOIN entity_categories cat ON c.suggested_category_id = cat.category_id WHERE c.doc_id = ? AND c.review_status = 'pending' ORDER BY c.char_start LIMIT ? OFFSET ?", (doc_id, limit, offset)).fetchall()
-def count_candidates(conn, doc_id): return conn.execute("SELECT COUNT(*) FROM entity_candidates WHERE doc_id = ? AND review_status = 'pending'", (doc_id,)).fetchone()[0]
+def get_candidates_paginated(conn, doc_id, limit=10, offset=0, min_confidence=0.0):
+    return conn.execute("SELECT c.*, p.plain_text as passage_text, cat.name as suggested_category_name FROM entity_candidates c JOIN passages p ON c.passage_id = p.passage_id LEFT JOIN entity_categories cat ON c.suggested_category_id = cat.category_id WHERE c.doc_id = ? AND c.review_status = 'pending' AND COALESCE(c.confidence_score, 0) >= ? ORDER BY c.confidence_score DESC, c.passage_id, c.char_start LIMIT ? OFFSET ?", (doc_id, min_confidence, limit, offset)).fetchall()
+def count_candidates(conn, doc_id, min_confidence=0.0):
+    return conn.execute("SELECT COUNT(*) FROM entity_candidates WHERE doc_id = ? AND review_status = 'pending' AND COALESCE(confidence_score, 0) >= ?", (doc_id, min_confidence)).fetchone()[0]
+def clear_pending_candidates(conn, doc_id):
+    """Delete machine suggestions that nobody has reviewed yet. Accepted/rejected ones and all mentions are kept."""
+    return conn.execute("DELETE FROM entity_candidates WHERE doc_id = ? AND review_status = 'pending'", (doc_id,)).rowcount
 def update_candidate_status(conn, candidate_id, status):
     conn.execute("UPDATE entity_candidates SET review_status = ? WHERE candidate_id = ?", (status, candidate_id))
 
@@ -490,7 +494,7 @@ def bulk_save_candidates(conn, candidates):
     if not candidates: return 0
     new_candidates = []
     for c in candidates:
-        existing = conn.execute("SELECT 1 FROM entity_candidates WHERE passage_id = ? AND char_start = ? AND char_end = ? AND review_status = 'pending'", (c["passage_id"], c["char_start"], c["char_end"])).fetchone()
+        existing = conn.execute("SELECT 1 FROM entity_candidates WHERE passage_id = ? AND char_start = ? AND char_end = ?", (c["passage_id"], c["char_start"], c["char_end"])).fetchone()
         if not existing:
             new_candidates.append((c["doc_id"], c["passage_id"], c["surface_form"], c["char_start"], c["char_end"], c["suggested_category_id"], c["confidence_score"], c["recognition_method"], c["contextual_evidence"], c["created_at"]))
     if new_candidates:

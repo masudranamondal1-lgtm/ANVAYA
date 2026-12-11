@@ -1,12 +1,25 @@
-﻿"""Bengali Compound Analyzer."""
+"""Bengali compound (modifier + head noun) validation."""
 
 from .exceptions import STOPWORDS, CLASSIFIERS
+from .lexicon import INTERJECTIONS, PRONOUNS, POSTPOSITIONS, ADJECTIVES
+from .suffixes import is_oblique
 from .verb_analyzer import is_verb
 
+
+def is_function_word(word: str) -> bool:
+    return (word in STOPWORDS or word in CLASSIFIERS or word in INTERJECTIONS or word in PRONOUNS
+            or word in POSTPOSITIONS or word in ADJECTIVES)
+
+
 def is_valid_compound_modifier(prev_word: str, prev_root: str, known_entities: dict, person_cat_id: int) -> bool:
-    if prev_word in STOPWORDS or prev_word in CLASSIFIERS or is_verb(prev_word):
+    """The word before a head noun may be part of a name only if it is a bare noun.
+
+    Rejected: function words, verbs, adjectives, words already inflected for case (a genitive
+    chain such as "দূরের মাঠের" is a description, not a name), and known people.
+    """
+    if is_function_word(prev_word) or is_verb(prev_word) or is_oblique(prev_word):
+        return False
+    if prev_word.endswith("ে"):  # conjunctive participle / locative: ছেড়ে, উল্টে, বসে - not part of a name
         return False
     is_prev_person = prev_root in known_entities and known_entities[prev_root] == person_cat_id
-    if is_prev_person:
-        return False
-    return True
+    return not is_prev_person

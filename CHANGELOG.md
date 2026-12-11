@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased - cleaner candidate recognition and span editing
+
+- Recognition: the word before a title (সাহেব, মশাই, দিদি, দাদা, বাবু ...) must now be name-like: interjections, pronouns, verb forms, generic nouns, adjectives and case-inflected words are rejected; a dash, comma or danda between the two words blocks the match.
+- Epithet and role titles are kept as phrases ("ছোট সাহেব", "দারোগা মশাই", "ম্যাজিস্ট্রেট সাহেব") with their own methods and lower confidence.
+- Known entities are matched as phrases (up to four words) and suggested without their case suffix; compounds ("চরপাড়া মাঠ") lose the head noun's suffix; genitive chains, verbs, postpositions, adjectives and participles are no longer swallowed into compounds; a dangling hasanta is dropped.
+- Names ending in -র/-ল (অঘোর, রতিলাল) are no longer rejected as verbs or inflected words.
+- Overlapping spans are resolved; surfaces that recur gain confidence; kind-terms such as "ভেটকি মাছ" get lower confidence.
+- AI Candidate Review: "Edit before linking" (trim 0-3 words at either end, remove a listed suffix, remove extra characters, drop a dangling hasanta); minimum-confidence slider; strongest first; re-running can replace only unreviewed suggestions; rejected/accepted spans are not re-suggested.
+- New modules: `modules/bengali_nlp/span_editor.py`, `morphology/lexicon.py`, `morphology/suffixes.py`; new `db.clear_pending_candidates`; `get_candidates_paginated` and `count_candidates` accept `min_confidence`.
+
+
 ## Hardening release (post-audit)
 
 ### Data safety

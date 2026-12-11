@@ -1,6 +1,22 @@
-﻿"""Bengali Verb Analyzer."""
+"""Bengali verb detection (rule-based, conservative)."""
+from .lexicon import VERB_ROOTS, VERB_INFLECTIONS
 
-VERB_ENDINGS = {"চ্ছে", "য়েছে", "তেছে", "লাম", "লেন", "বেন", "তাম", "তেন", "ছে", "লো", "বে", "ল", "ত", "ব", "রা"}
+# Multi-character endings only.  Single letters (ল, ত, ব, রা) used to be listed here, which
+# wrongly rejected ordinary names such as রতিলাল or রামলাল.
+VERB_ENDINGS = {"চ্ছে", "য়েছে", "তেছে", "লাম", "লেন", "বেন", "তাম", "তেন", "ছে", "লো"}
+
 
 def is_verb(word: str) -> bool:
-    return any(word.endswith(v) for v in VERB_ENDINGS) and len(word) > 2
+    """True for a likely finite/imperative verb form (ending list, or known root + inflection)."""
+    if len(word) <= 2:
+        return False
+    if any(word.endswith(v) for v in VERB_ENDINGS):
+        return True
+    return looks_like_verb_form(word)
+
+
+def looks_like_verb_form(word: str) -> bool:
+    for root in VERB_ROOTS:
+        if word.startswith(root) and word[len(root):] in VERB_INFLECTIONS:
+            return True
+    return False

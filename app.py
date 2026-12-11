@@ -4,6 +4,7 @@ import html
 import json
 import math
 import sys
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,7 @@ import pydeck as pdk
 
 from database import db
 from modules import parser, exporter, ai_recognizer, text_analysis
+from modules.bengali_nlp import span_editor
 from ui import theme, components, decorations, settings_page
 
 st.set_page_config(page_title="TextEncode", page_icon="📖", layout="wide", initial_sidebar_state="expanded")
@@ -1065,6 +1067,8 @@ def page_ai_review() -> None:
     selected_doc = st.selectbox("Document", list(doc_options), key="ai_review_doc_v2")
     doc_id = doc_options[selected_doc]
     category_map = {c["name"].lower(): c["category_id"] for c in categories}
+    st.checkbox("Replace unreviewed suggestions when re-running", value=True, key="ai_review_replace_pending",
+                help="Only suggestions still marked pending are replaced. Accepted and rejected suggestions and all linked mentions are never touched.")
     if st.button("Run Entity Recognition", type="primary", key="run_ai_recognition_v2"):
         progress = st.progress(0.0, text="Preparing recognition...")
         try:
@@ -1074,20 +1078,26 @@ def page_ai_review() -> None:
                 progress.progress(current / total if total else 1.0, text=f"Scanning passage {current} of {total}")
             found = ai_recognizer.recognize_candidates(passages, category_map, entities, progress_callback=progress_update)
             with db.get_connection() as conn:
+                removed = db.clear_pending_candidates(conn, doc_id) if st.session_state.get("ai_review_replace_pending", True) else 0
                 count = db.bulk_save_candidates(conn, found)
             progress.empty()
-            st.success(f"{count} candidate(s) added to the review queue.")
+            st.success(f"{count} candidate(s) added to the review queue." + (f" {removed} older unreviewed suggestion(s) were replaced." if removed else ""))
             safe_rerun()
         except Exception as exc:
             progress.empty()
             st.error(f"Recognition failed: {exc}")
+    min_conf = st.slider("Minimum confidence", 0.0, 1.0, 0.7, 0.05, key="ai_review_min_conf",
+                         help="Weaker suggestions (for example kind-terms such as 'ভেটকি মাছ') stay in the queue but are hidden until you lower this.")
     with db.get_connection() as conn:
-        total = db.count_candidates(conn, doc_id)
-        candidates = rows_as_dicts(db.get_candidates_paginated(conn, doc_id, 100, 0))
+        total = db.count_candidates(conn, doc_id, min_conf)
+        all_pending = db.count_candidates(conn, doc_id)
+        candidates = rows_as_dicts(db.get_candidates_paginated(conn, doc_id, 100, 0, min_conf))
         entities = db.get_entities(conn, profile_id)
-    st.caption(f"{total} pending candidate(s).")
+    st.caption(f"{total} pending candidate(s) at confidence ≥ {min_conf:.2f}, strongest first"
+               + (f" · {all_pending - total} weaker ones hidden" if all_pending > total else "")
+               + (f" · showing the first {len(candidates)}" if total > len(candidates) else ""))
     if not candidates:
-        st.info("No pending candidates in this document.")
+        st.info("No pending candidates in this document at this confidence level.")
         return
     categories_by_name = {c["name"]: c["category_id"] for c in categories}
     entity_options = {f"{e['entity_id']} — {e['canonical_name']}": e["entity_id"] for e in entities}
@@ -1103,6 +1113,34 @@ def page_ai_review() -> None:
                 st.write(candidate["contextual_evidence"])
             selected_phrase = st.selectbox("Select a single word or phrase from the suggestions", suggestion_labels, index=(suggestion_labels.index(candidate["surface_form"]) if candidate["surface_form"] in suggestion_labels else 0), key=f"candidate_phrase_{candidate['candidate_id']}")
             phrase_start, phrase_end = suggestions[selected_phrase]
+            edit_error = None
+            with st.expander("Edit before linking: trim words, remove suffix (pratyay / bibhakti)"):
+                words_in_span = span_editor.word_spans(passage_text, phrase_start, phrase_end)
+                max_trim = min(3, len(words_in_span) - 1)
+                drop_left = drop_right = 0
+                if max_trim > 0:
+                    trim_left_col, trim_right_col = st.columns(2)
+                    drop_left = trim_left_col.number_input("Remove words from the start", 0, max_trim, 0, key=f"candidate_dl_{candidate['candidate_id']}")
+                    drop_right = trim_right_col.number_input("Remove words from the end", 0, max_trim, 0, key=f"candidate_dr_{candidate['candidate_id']}")
+                chosen_suffix, extra_chars, drop_joiner = "", 0, False
+                try:
+                    mid_start, mid_end = span_editor.edit_span(passage_text, phrase_start, phrase_end, drop_left_words=int(drop_left), drop_right_words=int(drop_right))
+                    suffix_options = span_editor.last_word_suffix_options(passage_text, mid_start, mid_end)
+                    labels = {f"-{sfx}  ·  {label} ({kind})": sfx for sfx, label, kind in suffix_options}
+                    pick = st.selectbox("Remove a suffix from the last word", ["(keep the word as it is)"] + list(labels), key=f"candidate_sfx_{candidate['candidate_id']}")
+                    chosen_suffix = labels.get(pick, "")
+                    chars_col, joiner_col = st.columns(2)
+                    extra_chars = int(chars_col.number_input("Remove extra characters from the end", 0, 6, 0, key=f"candidate_chars_{candidate['candidate_id']}",
+                                                             help="For endings not in the list. One Bengali letter plus its vowel sign can be 2 characters."))
+                    drop_joiner = joiner_col.checkbox("Drop dangling hasanta / joiner at the end", key=f"candidate_joiner_{candidate['candidate_id']}")
+                    phrase_start, phrase_end = span_editor.edit_span(passage_text, mid_start, mid_end, strip_suffix=chosen_suffix,
+                                                                     drop_trailing_chars=extra_chars, drop_dangling_joiner=drop_joiner)
+                except ValueError as exc:
+                    edit_error = str(exc)
+                    st.error(edit_error)
+                selected_phrase = passage_text[phrase_start:phrase_end] if not edit_error else selected_phrase
+                st.markdown(f"Span that will be linked: **{selected_phrase}**" + ("" if selected_phrase == candidate["surface_form"] else f" (suggested: {candidate['surface_form']})"))
+                st.caption("Edits only shorten the span, so the linked text is always exactly what the source says. Set the entity's own name below when you create one.")
             context_start = max(0, phrase_start - 80)
             context_end = min(len(passage_text), phrase_end + 80)
             st.text(passage_text[context_start:context_end])
@@ -1122,8 +1160,8 @@ def page_ai_review() -> None:
                 else:
                     st.info("No existing entity. Choose Create new entity.")
             elif decision == "Create new entity":
-                new_name = st.text_input("Canonical entity name", value=selected_phrase, key=f"candidate_canonical_{candidate['candidate_id']}")
-            if st.button("Apply researcher decision", type="primary", key=f"candidate_apply_v2_{candidate['candidate_id']}"):
+                new_name = st.text_input("Canonical entity name", value=selected_phrase, key=f"candidate_canonical_{candidate['candidate_id']}_{zlib.crc32(selected_phrase.encode('utf-8'))}")
+            if st.button("Apply researcher decision", type="primary", key=f"candidate_apply_v2_{candidate['candidate_id']}", disabled=bool(edit_error)):
                 if decision == "Defer":
                     st.info("Candidate remains pending.")
                 elif decision == "Reject":
