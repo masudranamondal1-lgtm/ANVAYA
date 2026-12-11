@@ -414,6 +414,14 @@ def get_candidates_paginated(conn, doc_id, limit=10, offset=0, min_confidence=0.
     return conn.execute("SELECT c.*, p.plain_text as passage_text, cat.name as suggested_category_name FROM entity_candidates c JOIN passages p ON c.passage_id = p.passage_id LEFT JOIN entity_categories cat ON c.suggested_category_id = cat.category_id WHERE c.doc_id = ? AND c.review_status = 'pending' AND COALESCE(c.confidence_score, 0) >= ? ORDER BY c.confidence_score DESC, c.passage_id, c.char_start LIMIT ? OFFSET ?", (doc_id, min_confidence, limit, offset)).fetchall()
 def count_candidates(conn, doc_id, min_confidence=0.0):
     return conn.execute("SELECT COUNT(*) FROM entity_candidates WHERE doc_id = ? AND review_status = 'pending' AND COALESCE(confidence_score, 0) >= ?", (doc_id, min_confidence)).fetchone()[0]
+def get_rejected_surfaces(conn):
+    """Every span text the researcher has rejected, in any document (used so it is not proposed again)."""
+    return {r[0] for r in conn.execute("SELECT DISTINCT surface_form FROM entity_candidates WHERE review_status = 'rejected'")}
+def reject_pending_by_surface(conn, doc_id, surface_form):
+    """Reject every still-pending suggestion in this document whose text is exactly `surface_form`."""
+    return conn.execute("UPDATE entity_candidates SET review_status = 'rejected' WHERE doc_id = ? AND review_status = 'pending' AND surface_form = ?", (doc_id, surface_form)).rowcount
+def count_pending_by_surface(conn, doc_id, surface_form):
+    return conn.execute("SELECT COUNT(*) FROM entity_candidates WHERE doc_id = ? AND review_status = 'pending' AND surface_form = ?", (doc_id, surface_form)).fetchone()[0]
 def clear_pending_candidates(conn, doc_id):
     """Delete machine suggestions that nobody has reviewed yet. Accepted/rejected ones and all mentions are kept."""
     return conn.execute("DELETE FROM entity_candidates WHERE doc_id = ? AND review_status = 'pending'", (doc_id,)).rowcount

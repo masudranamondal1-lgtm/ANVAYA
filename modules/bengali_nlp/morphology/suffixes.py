@@ -45,6 +45,10 @@ def suffix_splits(word: str, min_stem: int = 2) -> list[tuple[str, str, str, str
     out, seen = [], set()
     for suffix, label, kind in _BY_LENGTH:
         if word.endswith(suffix) and len(word) - len(suffix) >= min_stem and (suffix not in seen):
+            stem_last = word[len(word) - len(suffix) - 1]
+            # "য়ে"/"য়" after ি/ী is the verb/adverb ending -iye (বাড়িয়ে, নামিয়ে), not a case ending
+            if suffix in ("য়ে", "য়", "য়ের") and stem_last in "িী":
+                continue
             seen.add(suffix)
             out.append((word[: -len(suffix)], suffix, label, kind))
     return out

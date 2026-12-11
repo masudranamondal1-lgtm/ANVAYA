@@ -8,6 +8,10 @@
 - Names ending in -র/-ল (অঘোর, রতিলাল) are no longer rejected as verbs or inflected words.
 - Overlapping spans are resolved; surfaces that recur gain confidence; kind-terms such as "ভেটকি মাছ" get lower confidence.
 - AI Candidate Review: "Edit before linking" (trim 0-3 words at either end, remove a listed suffix, remove extra characters, drop a dangling hasanta); minimum-confidence slider; strongest first; re-running can replace only unreviewed suggestions; rejected/accepted spans are not re-suggested.
+- Kāraka-based name discovery (`modules/bengali_nlp/karaka.py`): one pass over the document tallies the grammatical roles each word plays (agent of speech/cognition/action verbs, before a title, fused with a kin-title such as -দা/-কাকু/-বাবু, objective -কে, possessor of a kin/relational word, hyphen-coordination, address form) against the grammar of common nouns (classifier/plural forms, preceding determiners/adjectives). Words that behave like names are then proposed at every occurrence, in -কে/-র/-ের/-দের forms with the suffix left out of the span (methods `karaka_person`, `karaka_fused_title`). Evidence is written into each candidate.
+- Dictionary matching no longer splits function words and verbs (আমরা is not আম+রা, বাড়িয়ে is not বাড়ি+য়ে).
+- One-off modifier+noun compounds are capped at 0.6 confidence; adverbs, particles, numerals, verbs and generic nouns are no longer taken as modifiers.
+- Learning from review: spans the researcher rejected are never proposed again (`db.get_rejected_surfaces`); a card button rejects all pending suggestions with the same text in the document (`db.reject_pending_by_surface`).
 - New modules: `modules/bengali_nlp/span_editor.py`, `morphology/lexicon.py`, `morphology/suffixes.py`; new `db.clear_pending_candidates`; `get_candidates_paginated` and `count_candidates` accept `min_confidence`.
 
 

@@ -18,9 +18,10 @@ from datetime import datetime, timezone
 
 import regex
 
-from .morphology.compound_analyzer import is_function_word, is_valid_compound_modifier
+from . import karaka
+from .morphology.compound_analyzer import is_function_word, is_numeral_like, is_valid_compound_modifier
 from .morphology.exceptions import CLASSIFIERS, HEAD_NOUNS, STOPWORDS, TITLES
-from .morphology.lexicon import EPITHETS, GENERIC_NOUNS, INTERJECTIONS, OFFICE_ROLES
+from .morphology.lexicon import DETERMINERS_ADJ, EPITHETS, GENERIC_NOUNS, INTERJECTIONS, OFFICE_ROLES
 from .morphology.noun_analyzer import get_head_noun_category
 from .morphology.suffixes import base_form, is_oblique
 from .morphology.verb_analyzer import is_verb
@@ -83,7 +84,7 @@ def _known_roots(existing_entities) -> dict:
     return known
 
 
-def _passage_candidates(p, cat_map, known, person_cat_id):
+def _passage_candidates(p, cat_map, known, person_cat_id, names=None):
     text = p["plain_text"]
     tokens = tokenize(text)
     found = []
@@ -105,7 +106,10 @@ def _passage_candidates(p, cat_map, known, person_cat_id):
             last = window[-1]
             head_words = " ".join(t["surface"] for t in window[:-1])
             prefix = (head_words + " ") if head_words else ""
-            stem, suffix, label = base_form(last["surface"], accept=lambda s: _norm(prefix + s) in known)
+            lw = last["surface"]
+            if _norm(prefix + lw) not in known and (is_function_word(lw) or is_verb(lw)):
+                continue  # আমরা is not আম + রা, বাড়িয়ে is not বাড়ি + য়ে
+            stem, suffix, label = base_form(lw, accept=lambda s: _norm(prefix + s) in known)
             if not stem:
                 continue
             start, end = window[0]["start"], last["start"] + len(stem)
@@ -120,6 +124,30 @@ def _passage_candidates(p, cat_map, known, person_cat_id):
             break
         if not matched:
             i += 1
+
+    # 2b. names discovered from kāraka evidence over the whole document -------------------------
+    for i, tok in enumerate(tokens):
+        if i in covered_by_known or not names:
+            continue
+        hit = karaka.token_readings(tok["surface"], names)
+        if hit:
+            stem, suffix = hit
+            info = names[stem]
+            end = tok["start"] + len(stem)
+            note = karaka.describe(info)
+            if suffix:
+                note += f"; suffix '-{suffix}' left out of the span"
+            k_start, k_end, trimmed = _trim_dangling_joiner(text, tok["start"], end)
+            found.append(_make_cand(p, text[k_start:k_end], k_start, k_end, person_cat_id, info["confidence"], "karaka_person", note))
+        else:
+            # fused name+honorific, e.g. সনাতনদাদু: propose the whole token (genitive stripped), editable by the researcher
+            for stem2, kind in karaka.decompose(tok["surface"]):
+                for base, info in ((b, names[b]) for b in names if b and stem2.startswith(b) and stem2 != b):
+                    if stem2 in info.get("fused", {}) and kind in ("bare", "gen"):
+                        end = tok["start"] + len(stem2)
+                        found.append(_make_cand(p, text[tok["start"]:end], tok["start"], end, person_cat_id, min(0.9, info["confidence"]), "karaka_fused_title",
+                                                f"Name '{base}' + kin-title/honorific '{stem2[len(base):]}'; " + karaka.describe(info)))
+                        break
 
     # 3-5. grammar rules -----------------------------------------------------------------------
     for i, tok in enumerate(tokens):
@@ -141,7 +169,8 @@ def _passage_candidates(p, cat_map, known, person_cat_id):
                 found.append(_make_cand(p, text[start:end], start, end, person_cat_id, 0.72, "grammar_epithet_title",
                                         f"Epithet '{word}' + title '{title}' (a role-label, not a personal name; confirm who)"))
                 continue
-            if _is_name_like(word):
+            before = tokens[i - 1]["surface"] if i else ""
+            if _is_name_like(word) and not (before in DETERMINERS_ADJ or is_numeral_like(before)):
                 s, e, trimmed = _trim_dangling_joiner(text, tok["start"], tok["end"])
                 note = f"Name preceded title '{title}'"
                 if trimmed:
@@ -178,17 +207,23 @@ def _resolve_overlaps(cands):
     return sorted(kept, key=lambda c: c["char_start"])
 
 
-def extract_candidates(passages: list, cat_map: dict, existing_entities: list, progress_callback=None) -> list[dict]:
+def extract_candidates(passages: list, cat_map: dict, existing_entities: list, progress_callback=None, rejected_surfaces=None) -> list[dict]:
+    """`rejected_surfaces`: forms the researcher already rejected; they are never proposed again."""
     known = _known_roots(existing_entities)
+    rejected = {_norm(x) for x in (rejected_surfaces or [])}
     person_cat_id = cat_map.get("person")
     total = len(passages)
     all_candidates = []
+    names = karaka.discover_names(passages, tokenize, _norm, known, rejected) if person_cat_id is not None else {}
 
     for idx, p in enumerate(passages):
         if p["plain_text"].strip():
-            all_candidates.extend(_resolve_overlaps(_passage_candidates(p, cat_map, known, person_cat_id)))
+            all_candidates.extend(_resolve_overlaps(_passage_candidates(p, cat_map, known, person_cat_id, names)))
         if progress_callback:
             progress_callback(idx + 1, total)
+
+    if rejected:
+        all_candidates = [c for c in all_candidates if _norm(c["surface_form"]) not in rejected]
 
     # drop exact duplicates, then reward surfaces that recur (corroboration) --------------------
     seen, unique = set(), []
@@ -200,7 +235,10 @@ def extract_candidates(passages: list, cat_map: dict, existing_entities: list, p
     freq = Counter((c["recognition_method"], _norm(c["surface_form"])) for c in unique)
     for c in unique:
         n = freq[(c["recognition_method"], _norm(c["surface_form"]))]
-        if c["recognition_method"] != "dictionary" and n > 1:
+        if c["recognition_method"] == "grammar_compound" and n == 1:
+            c["confidence_score"] = min(c["confidence_score"], 0.6)   # a one-off modifier+noun is rarely a name
+            c["contextual_evidence"] += "; single occurrence, unconfirmed"
+        elif c["recognition_method"] not in ("dictionary", "karaka_person", "karaka_fused_title") and n > 1:
             c["confidence_score"] = round(min(0.97, c["confidence_score"] + min(0.08, 0.02 * (n - 1))), 3)
             c["contextual_evidence"] += f"; same form recurs {n}× in this run"
     return unique

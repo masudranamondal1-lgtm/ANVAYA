@@ -1076,7 +1076,9 @@ def page_ai_review() -> None:
                 passages = db.get_passages(conn, doc_id)
             def progress_update(current, total):
                 progress.progress(current / total if total else 1.0, text=f"Scanning passage {current} of {total}")
-            found = ai_recognizer.recognize_candidates(passages, category_map, entities, progress_callback=progress_update)
+            with db.get_connection() as conn:
+                rejected_before = db.get_rejected_surfaces(conn)
+            found = ai_recognizer.recognize_candidates(passages, category_map, entities, progress_callback=progress_update, rejected_surfaces=rejected_before)
             with db.get_connection() as conn:
                 removed = db.clear_pending_candidates(conn, doc_id) if st.session_state.get("ai_review_replace_pending", True) else 0
                 count = db.bulk_save_candidates(conn, found)
@@ -1141,6 +1143,16 @@ def page_ai_review() -> None:
                 selected_phrase = passage_text[phrase_start:phrase_end] if not edit_error else selected_phrase
                 st.markdown(f"Span that will be linked: **{selected_phrase}**" + ("" if selected_phrase == candidate["surface_form"] else f" (suggested: {candidate['surface_form']})"))
                 st.caption("Edits only shorten the span, so the linked text is always exactly what the source says. Set the entity's own name below when you create one.")
+            same_text_pending = 0
+            with db.get_connection() as conn:
+                same_text_pending = db.count_pending_by_surface(conn, doc_id, candidate["surface_form"])
+            if same_text_pending > 1:
+                if st.button(f"Reject all {same_text_pending} pending suggestions reading '{candidate['surface_form']}' in this document",
+                             key=f"candidate_reject_same_{candidate['candidate_id']}",
+                             help="Marks them rejected (they stay in the database and will not be proposed again). Use it for words that are clearly not entities."):
+                    with db.get_connection() as conn:
+                        db.reject_pending_by_surface(conn, doc_id, candidate["surface_form"])
+                    safe_rerun()
             context_start = max(0, phrase_start - 80)
             context_end = min(len(passage_text), phrase_end + 80)
             st.text(passage_text[context_start:context_end])
