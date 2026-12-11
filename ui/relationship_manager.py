@@ -1,0 +1,348 @@
+"""Relationship management: create, suggest from co-occurrence, browse/edit/delete, manage types."""
+from __future__ import annotations
+
+import html
+
+import pandas as pd
+import streamlit as st
+
+from database import db, entity_ops as ops
+
+ASSESSMENTS = ["unassessed", "tentative", "supported", "strong", "contested", "rejected"]
+VERIFICATION = ["unverified", "checked", "corroborated", "contested", "rejected"]
+
+
+def _entity_picker(label, rows, key, categories, default=None):
+    cats = ["All categories"] + sorted({r["category_name"] for r in rows})
+    c1, c2 = st.columns([1, 2.2])
+    cat = c1.selectbox(f"{label}: category", cats, key=f"{key}_cat")
+    pool = [r for r in rows if cat == "All categories" or r["category_name"] == cat]
+    if not pool:
+        c2.info("No entity in this category.")
+        return None
+    ids = [r["entity_id"] for r in pool]
+    by_id = {r["entity_id"]: r for r in pool}
+    idx = ids.index(default) if default in ids else 0
+    return c2.selectbox(label, ids, index=idx, key=key,
+                        format_func=lambda x: f"{by_id[x]['canonical_name']} · {by_id[x]['category_name']} · {by_id[x]['mentions']}× [{x}]")
+
+
+def _doc_options(documents):
+    opts = {"🌐 Not tied to one document": None}
+    opts.update({f"{d['doc_id']} — {d['title'] or 'Untitled'}": d["doc_id"] for d in documents})
+    return opts
+
+
+def render(profile_id: int, documents) -> None:
+    with db.get_connection() as conn:
+        rows = ops.entity_frequency(conn, profile_id)
+        types = ops.relationship_type_usage(conn, profile_id)
+    tab_add, tab_suggest, tab_browse, tab_types = st.tabs(["➕ Add relationship", "💡 Suggestions (co-occurrence)", "📋 Browse, edit & delete", "🏷️ Relationship types"])
+    with tab_types:
+        _render_types(profile_id, types)
+    if len(rows) < 2:
+        for t in (tab_add, tab_suggest, tab_browse):
+            with t:
+                st.info("Register at least two entities in the Entity Catalogue first.")
+        return
+    if not types:
+        for t in (tab_add, tab_suggest, tab_browse):
+            with t:
+                st.info("Create a relationship type first (tab 🏷️ Relationship types).")
+        return
+    with tab_add:
+        _render_add(rows, types, documents)
+    with tab_suggest:
+        _render_suggestions(profile_id, types, documents)
+    with tab_browse:
+        _render_browse(rows, types, documents)
+
+
+# ------------------------------------------------------------------ add
+def _render_add(rows, types, documents):
+    type_by_id = {t["type_id"]: t for t in types}
+    st.caption("Entities are listed most-mentioned first. Choose a category to narrow the list.")
+    src = _entity_picker("Source entity", rows, "ra_src", None, st.session_state.get("ra_src_default"))
+    tgt = _entity_picker("Target entity", rows, "ra_tgt", None, st.session_state.get("ra_tgt_default"))
+    type_id = st.selectbox("Relationship type", list(type_by_id), key="ra_type",
+                           format_func=lambda t: f"{type_by_id[t]['name']}" + ("" if type_by_id[t]["directed"] else " (undirected)")
+                           + (f" — {type_by_id[t]['description']}" if type_by_id[t]["description"] else ""))
+    if src and tgt:
+        names = {r["entity_id"]: r["canonical_name"] for r in rows}
+        arrow = "→" if type_by_id[type_id]["directed"] else "↔"
+        st.markdown(f"**{html.escape(names[src])}** {arrow} *{html.escape(type_by_id[type_id]['name'])}* {arrow} **{html.escape(names[tgt])}**")
+    desc = st.text_area("Description / interpretation", key="ra_desc")
+    c1, c2 = st.columns(2)
+    assessment = c1.selectbox("Research assessment", ASSESSMENTS, key="ra_asmt")
+    doc_opts = _doc_options(documents)
+    doc_label = c2.selectbox("Document", list(doc_opts), key="ra_doc")
+    evidence_pid = None
+    if src and tgt and src != tgt:
+        with db.get_connection() as conn:
+            shared = ops.shared_passages(conn, src, tgt, doc_opts[doc_label])
+        if shared:
+            choices = [None] + [p["passage_id"] for p in shared]
+            text_of = {p["passage_id"]: p for p in shared}
+            evidence_pid = st.selectbox(f"Evidence passage ({len(shared)} passage(s) mention both)", choices, key="ra_ev",
+                                        format_func=lambda x: "— none —" if x is None else f"{text_of[x]['doc_id']} · {text_of[x]['plain_text'][:110]}…")
+        else:
+            st.caption("No passage mentions both entities yet; you can attach evidence later in Browse, edit & delete.")
+    if st.button("Save relationship", type="primary", key="ra_save"):
+        if not src or not tgt:
+            st.error("Choose both entities.")
+        elif src == tgt:
+            st.error("Source and target must be different entities.")
+        else:
+            try:
+                with db.get_connection() as conn:
+                    rid = ops.create_relationship(conn, src, tgt, type_id, desc.strip(), doc_id=doc_opts[doc_label],
+                                                  assessment=assessment, evidence_passage_id=evidence_pid)
+                st.success(f"Saved {rid}.")
+            except ValueError as exc:
+                st.error(str(exc))
+
+
+# ------------------------------------------------------------------ suggestions
+def _render_suggestions(profile_id, types, documents):
+    st.caption("Entities mentioned together in the same passage. A suggestion is only a pointer: you choose the type, "
+               "and the shared passage is attached as evidence.")
+    doc_opts = {"All documents": None}
+    doc_opts.update({f"{d['doc_id']} — {d['title'] or 'Untitled'}": d["doc_id"] for d in documents})
+    c1, c2 = st.columns([2, 1])
+    doc_label = c1.selectbox("Where", list(doc_opts), key="rs_doc")
+    min_count = c2.number_input("Together in at least … passages", 1, 500, 2, key="rs_min")
+    with db.get_connection() as conn:
+        pairs = ops.cooccurrence_pairs(conn, profile_id, doc_opts[doc_label], int(min_count), limit=40)
+    if not pairs:
+        st.info("No unrelated co-occurring pairs at this threshold. Link more mentions in AI Candidate Review, or lower the threshold.")
+        return
+    type_by_id = {t["type_id"]: t for t in types}
+    default_type = next((t["type_id"] for t in types if t["name"] in ("connected_to", "associated_with")), types[0]["type_id"])
+    for p in pairs:
+        key = f"{p['a']}_{p['b']}"
+        with st.container(border=True):
+            st.markdown(f"**{html.escape(p['a_name'])}** <small>({p['a_category']})</small> & **{html.escape(p['b_name'])}** "
+                        f"<small>({p['b_category']})</small> — together in **{p['passages']}** passage(s)", unsafe_allow_html=True)
+            with db.get_connection() as conn:
+                sample = conn.execute("SELECT plain_text FROM passages WHERE passage_id = ?", (p["sample"],)).fetchone()
+            if sample:
+                st.caption(sample["plain_text"][:260] + ("…" if len(sample["plain_text"]) > 260 else ""))
+            c1, c2, c3, c4 = st.columns([1.6, 1.2, 1, 1])
+            t = c1.selectbox("Type", list(type_by_id), index=list(type_by_id).index(default_type), key=f"rs_t_{key}",
+                             format_func=lambda x: type_by_id[x]["name"], label_visibility="collapsed")
+            flip = c2.checkbox(f"{p['b_name']} is the source", key=f"rs_f_{key}")
+            if c3.button("Create", type="primary", key=f"rs_c_{key}"):
+                s, g = (p["b"], p["a"]) if flip else (p["a"], p["b"])
+                try:
+                    with db.get_connection() as conn:
+                        ops.create_relationship(conn, s, g, t, "", doc_id=doc_opts[doc_label], assessment="tentative", evidence_passage_id=p["sample"])
+                    st.rerun()
+                except ValueError as exc:
+                    st.error(str(exc))
+            if c4.button("Not related", key=f"rs_d_{key}"):
+                with db.get_connection() as conn:
+                    ops.dismiss_cooccurrence(conn, p["a"], p["b"])
+                st.rerun()
+
+
+# ------------------------------------------------------------------ browse / edit / delete
+def _render_browse(rows, types, documents):
+    with db.get_connection() as conn:
+        relations = [dict(r) for r in db.list_relationships(conn, scope="all")]
+    if not relations:
+        st.info("No relationships yet. Add one in ➕ Add relationship or 💡 Suggestions.")
+        return
+    names = {r["entity_id"]: r["canonical_name"] for r in rows}
+    type_names = sorted({r["type_name"] for r in relations})
+    c1, c2, c3, c4 = st.columns([1.6, 1.2, 1.2, 1.4])
+    q = c1.text_input("Search entity or description", key="rb_q")
+    tf = c2.selectbox("Type", ["All"] + type_names, key="rb_type")
+    af = c3.selectbox("Assessment", ["All"] + ASSESSMENTS, key="rb_asmt")
+    doc_opts = {"All": "__all__", "Not tied to a document": None}
+    doc_opts.update({d["doc_id"]: d["doc_id"] for d in documents})
+    df_ = c4.selectbox("Document", list(doc_opts), key="rb_doc")
+    view = [r for r in relations
+            if (not q.strip() or q.strip().lower() in f"{r['source_name']} {r['target_name']} {r['description'] or ''}".lower())
+            and (tf == "All" or r["type_name"] == tf)
+            and (af == "All" or (r["research_assessment"] or "unassessed") == af)
+            and (doc_opts[df_] == "__all__" or r["doc_id"] == doc_opts[df_])]
+    st.caption(f"{len(view)} of {len(relations)} relationship(s).")
+    if not view:
+        return
+    frame = pd.DataFrame([{"select": False, "id": r["relationship_id"], "source": r["source_name"], "type": r["type_name"],
+                           "target": r["target_name"], "assessment": r["research_assessment"] or "unassessed",
+                           "evidence": r["evidence_count"], "document": r["doc_id"] or "—", "description": r["description"] or ""} for r in view])
+    edited = st.data_editor(frame, hide_index=True, width="stretch", key="rb_table",
+                            disabled=[c for c in frame.columns if c != "select"],
+                            column_config={"select": st.column_config.CheckboxColumn("✓", width="small")})
+    chosen = edited.loc[edited["select"], "id"].tolist()
+    st.download_button("Download (CSV)", frame.drop(columns=["select"]).to_csv(index=False).encode("utf-8-sig"), "relationships.csv", "text/csv", key="rb_csv")
+    if chosen:
+        b1, b2 = st.columns(2)
+        with b1.container(border=True):
+            new_a = st.selectbox(f"Set assessment of {len(chosen)} selected", ASSESSMENTS, key="rb_bulk_a")
+            if st.button("Apply assessment", key="rb_bulk_a_btn"):
+                with db.get_connection() as conn:
+                    ops.bulk_set_assessment(conn, chosen, new_a)
+                st.rerun()
+        with b2.container(border=True):
+            sure = st.checkbox(f"Yes, move {len(chosen)} relationship(s) to Trash", key="rb_bulk_t_ok")
+            if st.button("Move to Trash", disabled=not sure, key="rb_bulk_t_btn"):
+                with db.get_connection() as conn:
+                    ops.bulk_trash_relationships(conn, chosen)
+                st.rerun()
+
+    st.markdown("#### Edit one relationship")
+    by_rel = {r["relationship_id"]: r for r in view}
+    rid = st.selectbox("Relationship", list(by_rel), key="rb_edit_sel",
+                       format_func=lambda x: f"{by_rel[x]['source_name']} —{by_rel[x]['type_name']}→ {by_rel[x]['target_name']} [{x}]")
+    rel = by_rel[rid]
+    ids = [r["entity_id"] for r in rows]
+    ent_label = lambda x: f"{names[x]} [{x}]"
+    type_by_id = {t["type_id"]: t for t in types}
+    cur_type = next((t["type_id"] for t in types if t["name"] == rel["type_name"]), types[0]["type_id"])
+    doc_assign = _doc_options(documents)
+    cur_doc = next((k for k, v in doc_assign.items() if v == rel["doc_id"]), list(doc_assign)[0])
+    with st.form(f"rb_edit_{rid}"):
+        c1, c2 = st.columns(2)
+        e_src = c1.selectbox("Source", ids, index=ids.index(rel["source_entity_id"]) if rel["source_entity_id"] in ids else 0, format_func=ent_label)
+        e_tgt = c2.selectbox("Target", ids, index=ids.index(rel["target_entity_id"]) if rel["target_entity_id"] in ids else 0, format_func=ent_label)
+        c3, c4, c5 = st.columns(3)
+        e_type = c3.selectbox("Type", list(type_by_id), index=list(type_by_id).index(cur_type), format_func=lambda t: type_by_id[t]["name"])
+        asmt = rel["research_assessment"] if rel["research_assessment"] in ASSESSMENTS else "unassessed"
+        e_asmt = c4.selectbox("Assessment", ASSESSMENTS, index=ASSESSMENTS.index(asmt))
+        e_doc = c5.selectbox("Document", list(doc_assign), index=list(doc_assign).index(cur_doc))
+        e_desc = st.text_area("Description / interpretation", value=rel["description"] or "")
+        if st.form_submit_button("Save changes", type="primary"):
+            if e_src == e_tgt:
+                st.error("Source and target must differ.")
+            else:
+                try:
+                    with db.get_connection() as conn:
+                        dup = ops.relationship_exists(conn, e_src, e_tgt, e_type, exclude=rid)
+                        if dup:
+                            raise ValueError(f"The same relationship already exists ({dup}).")
+                        db.update_relationship(conn, rid, e_src, e_tgt, e_type, e_desc.strip(), doc_id=doc_assign[e_doc], research_assessment=e_asmt)
+                    st.rerun()
+                except ValueError as exc:
+                    st.error(str(exc))
+    c1, c2, c3 = st.columns(3)
+    if c1.button("⇄ Swap direction", key=f"rb_swap_{rid}"):
+        with db.get_connection() as conn:
+            ops.swap_direction(conn, rid)
+        st.rerun()
+    sure = c2.checkbox("Confirm move to Trash", key=f"rb_tr_ok_{rid}")
+    if c3.button("Move to Trash", disabled=not sure, key=f"rb_tr_{rid}"):
+        with db.get_connection() as conn:
+            db.soft_delete_relationship(conn, rid)
+        st.rerun()
+
+    st.markdown("##### Evidence")
+    with db.get_connection() as conn:
+        evidence = [dict(r) for r in db.get_evidence_for_relationship(conn, rid)]
+        shared = ops.shared_passages(conn, rel["source_entity_id"], rel["target_entity_id"])
+    for item in evidence:
+        with st.container(border=True):
+            st.markdown(f"**{item['evidence_domain']}** · `{item.get('verification_status') or 'unverified'}`")
+            st.write(item["source_text"])
+            meta = [str(x) for x in (item.get("author"), item.get("source_title"), item.get("publication_year"), item.get("page_reference"), item.get("url")) if x]
+            if meta:
+                st.caption("📖 " + " | ".join(meta))
+            if item.get("researcher_note"):
+                st.caption(f"Note: {item['researcher_note']}")
+            v1, v2, v3 = st.columns([1.5, 1, 1])
+            cur_v = item.get("verification_status") if item.get("verification_status") in VERIFICATION else "unverified"
+            nv = v1.selectbox("Verification", VERIFICATION, index=VERIFICATION.index(cur_v), key=f"ev_v_{item['evidence_id']}", label_visibility="collapsed")
+            if v2.button("Update", key=f"ev_u_{item['evidence_id']}"):
+                with db.get_connection() as conn:
+                    db.update_evidence_bundle(conn, item["evidence_id"], verification_status=nv)
+                st.rerun()
+            if v3.button("Remove", key=f"ev_d_{item['evidence_id']}"):
+                with db.get_connection() as conn:
+                    db.soft_delete_evidence(conn, item["evidence_id"])
+                st.rerun()
+    have = {e.get("source_identifier") for e in evidence}
+    fresh = [p for p in shared if p["passage_id"] not in have]
+    if fresh:
+        pick = st.selectbox("Attach a passage that mentions both", [p["passage_id"] for p in fresh], key=f"ev_pick_{rid}",
+                            format_func=lambda x: next(f"{p['doc_id']} · {p['plain_text'][:110]}…" for p in fresh if p["passage_id"] == x))
+        if st.button("Attach passage as evidence", key=f"ev_pick_btn_{rid}"):
+            p = next(p for p in fresh if p["passage_id"] == pick)
+            with db.get_connection() as conn:
+                db.add_evidence_bundle(conn, rid, "Literary", p["plain_text"], f"Passage {p['passage_id']} ({p['doc_id']})",
+                                       source_type="passage", source_identifier=p["passage_id"])
+            st.rerun()
+    with st.expander("Add other evidence (historical, geographical, external source)"):
+        with st.form(f"ev_add_{rid}"):
+            dom = st.selectbox("Domain", ["Literary", "Historical", "Geographical", "Ecological", "Oral / field"])
+            stxt = st.text_area("Evidence text *")
+            ctx = st.text_input("Context")
+            a1, a2 = st.columns(2)
+            author = a1.text_input("Author")
+            title = a1.text_input("Title")
+            year = a2.text_input("Year")
+            pages = a2.text_input("Pages")
+            url = st.text_input("URL")
+            ver = st.selectbox("Verification", VERIFICATION)
+            note = st.text_area("Researcher note")
+            if st.form_submit_button("Attach evidence", type="primary"):
+                if not stxt.strip():
+                    st.error("Evidence text is required.")
+                else:
+                    with db.get_connection() as conn:
+                        db.add_evidence_bundle(conn, rid, dom, stxt.strip(), ctx.strip(), author=author.strip() or None, source_title=title.strip() or None,
+                                               publication_year=year.strip() or None, page_reference=pages.strip() or None, url=url.strip() or None,
+                                               verification_status=ver, researcher_note=note.strip() or None)
+                    st.rerun()
+
+
+# ------------------------------------------------------------------ types
+def _render_types(profile_id, types):
+    if types:
+        st.dataframe(pd.DataFrame([{"type": t["name"], "group": t["group_name"], "directed": bool(t["directed"]),
+                                    "in use": t["in_use"], "description": t["description"] or ""} for t in types]),
+                     hide_index=True, width="stretch")
+    with st.form("rt_add"):
+        st.markdown("**Add a type**")
+        c1, c2 = st.columns(2)
+        name = c1.text_input("Name (e.g. kin_of, lives_in, flows_through, member_of)")
+        group = c2.text_input("Group", value="General")
+        desc = st.text_input("Description")
+        directed = st.checkbox("Directed (A → B differs from B → A)", value=True)
+        if st.form_submit_button("Add type", type="primary"):
+            if not name.strip():
+                st.error("Name is required.")
+            elif any(t["name"] == name.strip() for t in types):
+                st.error("A type with this name exists.")
+            else:
+                with db.get_connection() as conn:
+                    db.save_relationship_type(conn, profile_id=profile_id, group_name=group.strip() or "General", name=name.strip(),
+                                              description=desc.strip(), directed=1 if directed else 0)
+                st.rerun()
+    if not types:
+        return
+    st.markdown("**Edit or delete a type**")
+    by_id = {t["type_id"]: t for t in types}
+    tid = st.selectbox("Type", list(by_id), format_func=lambda x: f"{by_id[x]['name']} ({by_id[x]['in_use']} in use)", key="rt_sel")
+    t = by_id[tid]
+    with st.form(f"rt_edit_{tid}"):
+        c1, c2 = st.columns(2)
+        n = c1.text_input("Name", value=t["name"])
+        g = c2.text_input("Group", value=t["group_name"] or "General")
+        d = st.text_input("Description", value=t["description"] or "")
+        dr = st.checkbox("Directed", value=bool(t["directed"]))
+        if st.form_submit_button("Save type"):
+            try:
+                with db.get_connection() as conn:
+                    ops.update_relationship_type(conn, tid, name=n, description=d.strip(), directed=dr, group_name=g.strip())
+                st.rerun()
+            except Exception as exc:
+                st.error(str(exc))
+    if st.button("Delete this type", disabled=bool(t["in_use"]), key=f"rt_del_{tid}",
+                 help="Only types that no relationship uses can be deleted."):
+        try:
+            with db.get_connection() as conn:
+                ops.delete_relationship_type(conn, tid)
+            st.rerun()
+        except ValueError as exc:
+            st.error(str(exc))

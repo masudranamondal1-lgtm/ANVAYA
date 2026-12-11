@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased - other entity types, variants, catalogue and relationship management
+
+- Recognition of places, rivers, institutions and events (`modules/bengali_nlp/named_heads.py`): apposition with a head noun (মরালী বিল, তুরাগ নদ), naming clauses (নদীর নাম মরালী), toponymic endings (-পুর, -গঞ্জ, -নগর, -পাড়া, -তলা ...) with locative use, and recurring multi-word institution/event phrases (শ্রীমা মহিলা সমিতি, শিমুলপুর প্রাথমিক বিদ্যালয়). Modifiers that precede many different nouns (ঘন, সবুজ) are rejected; genitive forms are proposed without the suffix. Person/place conflicts are resolved by comparing the two kinds of evidence.
+- Fix: compound and discovered candidates were filed under "Other" because the researcher's categories are named "River or hydrological feature", "Place" etc.; categories are now matched by keyword (`modules/bengali_nlp/categories.py`).
+- Name variants (`modules/bengali_nlp/variants.py`): base name after removing honorific/kin-title/case ending (দেব/দেবদা/দেববাবু), spelling variants (শিপ্টন্/শিপটন), short forms (দেব/দেবব্রত, only proposed when both occur in a shared document).
+- AI Candidate Review: the matching existing entity is preselected (name, alias or base name); "Apply to all N pending suggestions reading X" links every occurrence with the same edit.
+- Entity Catalogue rebuilt (`ui/entity_catalogue.py`, `database/entity_ops.py`): frequency table with mentions, documents and each written form's frequency, filters, chart, CSV; bulk merge / change category / move to Trash; entity profile with full editing (name, category, aliases, transliteration, description, notes), "use this written form as the name", per-document counts, paged mentions with move-to-another-entity and unlink; variant suggestions with one-click merge or "not the same"; manual merge; merge history with exact Undo.
+- Relationships rebuilt (`ui/relationship_manager.py`): add with category-filtered entity pickers and a passage that mentions both as evidence; duplicate prevention; co-occurrence suggestions (entities in the same passage) with create / "not related"; browse with filters, bulk assessment, bulk Trash, CSV; edit, swap direction, evidence verification and removal; relationship types add/edit/delete (delete only when unused). Fixes the old page returning before the "Add" form when a scope had no relationships.
+
+
 ## Unreleased - cleaner candidate recognition and span editing
 
 - Recognition: the word before a title (সাহেব, মশাই, দিদি, দাদা, বাবু ...) must now be name-like: interjections, pronouns, verb forms, generic nouns, adjectives and case-inflected words are rejected; a dash, comma or danda between the two words blocks the match.

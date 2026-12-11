@@ -18,7 +18,8 @@ from datetime import datetime, timezone
 
 import regex
 
-from . import karaka
+from . import karaka, named_heads
+from .categories import category_for
 from .morphology.compound_analyzer import is_function_word, is_numeral_like, is_valid_compound_modifier
 from .morphology.exceptions import CLASSIFIERS, HEAD_NOUNS, STOPWORDS, TITLES
 from .morphology.lexicon import DETERMINERS_ADJ, EPITHETS, GENERIC_NOUNS, INTERJECTIONS, OFFICE_ROLES
@@ -84,7 +85,7 @@ def _known_roots(existing_entities) -> dict:
     return known
 
 
-def _passage_candidates(p, cat_map, known, person_cat_id, names=None):
+def _passage_candidates(p, cat_map, known, person_cat_id, names=None, places=None, phrases=None):
     text = p["plain_text"]
     tokens = tokenize(text)
     found = []
@@ -149,6 +150,30 @@ def _passage_candidates(p, cat_map, known, person_cat_id, names=None):
                                                 f"Name '{base}' + kin-title/honorific '{stem2[len(base):]}'; " + karaka.describe(info)))
                         break
 
+    # 2c. discovered institution/event phrases and place/river names ---------------------------
+    if phrases:
+        for phrase, info in phrases.items():
+            start = text.find(phrase)
+            while start != -1:
+                end = start + len(phrase)
+                left_ok = start == 0 or not text[start - 1].isalnum() and text[start - 1] not in "\u09cd\u200c\u200d"
+                if left_ok:
+                    found.append(_make_cand(p, phrase, start, end, category_for(info["cls"], cat_map), info["confidence"], f"named_{info['cls']}", info["evidence"]))
+                    covered_by_known.update(k for k, tk in enumerate(tokens) if tk["start"] >= start and tk["end"] <= end + 6)
+                start = text.find(phrase, end)
+    if places:
+        for i, tok in enumerate(tokens):
+            if i in covered_by_known:
+                continue
+            hit = named_heads.place_reading(tok["surface"], places)
+            if hit:
+                stem, suffix = hit
+                info = places[stem]
+                end = tok["start"] + len(stem)
+                note = info["evidence"] + (f"; suffix '-{suffix}' left out of the span" if suffix else "")
+                found.append(_make_cand(p, text[tok["start"]:end], tok["start"], end, category_for(info["cls"], cat_map), info["confidence"], f"named_{info['cls']}", note))
+                covered_by_known.add(i)
+
     # 3-5. grammar rules -----------------------------------------------------------------------
     for i, tok in enumerate(tokens):
         if i in covered_by_known:
@@ -192,7 +217,7 @@ def _passage_candidates(p, cat_map, known, person_cat_id, names=None):
                     note += f"; case suffix '-{suffix}' ({label}) left out of the span"
                 if category in KIND_TERM_CATEGORIES:
                     note += "; kind-term, probably not a named entity"
-                cat_id = cat_map.get(category) or cat_map.get("other")
+                cat_id = category_for(category, cat_map)
                 found.append(_make_cand(p, text[start:end], start, end, cat_id, base, "grammar_compound", note))
     return found
 
@@ -211,14 +236,24 @@ def extract_candidates(passages: list, cat_map: dict, existing_entities: list, p
     """`rejected_surfaces`: forms the researcher already rejected; they are never proposed again."""
     known = _known_roots(existing_entities)
     rejected = {_norm(x) for x in (rejected_surfaces or [])}
-    person_cat_id = cat_map.get("person")
+    person_cat_id = category_for("person", cat_map)
     total = len(passages)
     all_candidates = []
     names = karaka.discover_names(passages, tokenize, _norm, known, rejected) if person_cat_id is not None else {}
+    places, phrases = named_heads.discover(passages, tokenize, _norm, known, rejected)
+    for stem in list(names):
+        if stem in places:   # used both as an agent and as a place: compare the two kinds of evidence
+            f = names[stem]["frames"]
+            agentive = f.get("agent_speech", 0) + f.get("title_adjacent", 0) + f.get("fused_title", 0)
+            placeness = places[stem]["head_total"] + (3 if places[stem]["toponym"] else 0)
+            if placeness >= agentive:
+                names.pop(stem)
+            else:
+                places.pop(stem)
 
     for idx, p in enumerate(passages):
         if p["plain_text"].strip():
-            all_candidates.extend(_resolve_overlaps(_passage_candidates(p, cat_map, known, person_cat_id, names)))
+            all_candidates.extend(_resolve_overlaps(_passage_candidates(p, cat_map, known, person_cat_id, names, places, phrases)))
         if progress_callback:
             progress_callback(idx + 1, total)
 
@@ -238,7 +273,7 @@ def extract_candidates(passages: list, cat_map: dict, existing_entities: list, p
         if c["recognition_method"] == "grammar_compound" and n == 1:
             c["confidence_score"] = min(c["confidence_score"], 0.6)   # a one-off modifier+noun is rarely a name
             c["contextual_evidence"] += "; single occurrence, unconfirmed"
-        elif c["recognition_method"] not in ("dictionary", "karaka_person", "karaka_fused_title") and n > 1:
+        elif not c["recognition_method"].startswith(("dictionary", "karaka_", "named_")) and n > 1:
             c["confidence_score"] = round(min(0.97, c["confidence_score"] + min(0.08, 0.02 * (n - 1))), 3)
             c["contextual_evidence"] += f"; same form recurs {n}× in this run"
     return unique

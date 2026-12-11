@@ -19,7 +19,9 @@ import pydeck as pdk
 from database import db
 from modules import parser, exporter, ai_recognizer, text_analysis
 from modules.bengali_nlp import span_editor
-from ui import theme, components, decorations, settings_page
+from ui import theme, components, decorations, settings_page, entity_catalogue, relationship_manager
+from database import entity_ops
+from modules.bengali_nlp import variants as name_variants
 
 st.set_page_config(page_title="TextEncode", page_icon="📖", layout="wide", initial_sidebar_state="expanded")
 
@@ -710,32 +712,14 @@ def page_entities() -> None:
         render_empty("The selected taxonomy profile has no categories.")
         return
     category_options = {category["name"]: category["category_id"] for category in categories}
-    view_tab, add_tab, edit_tab, document_tab, external_tab = st.tabs(["Catalogue", "Add Seed Entity", "Edit Entity", "By Document", "External Identity"])
+    view_tab, profile_tab, variants_tab, add_tab, document_tab, external_tab = st.tabs(
+        ["Catalogue & frequency", "Entity profile & edit", "Variants & merge", "Add entity", "By Document", "External Identity"])
     with view_tab:
-        if not entities:
-            st.info("No entities have been registered.")
-        else:
-            frame = pd.DataFrame(rows_as_dicts(entities))
-            try:
-                with db.get_connection() as conn:
-                    has_ids = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='entity_identifiers'").fetchone()
-                    ext_rows = conn.execute("SELECT entity_id, COUNT(*) AS ext_count, GROUP_CONCAT(external_identifier) AS ext_ids FROM entity_identifiers GROUP BY entity_id").fetchall() if has_ids else []
-                counts = {r["entity_id"]: (r["ext_count"], r["ext_ids"]) for r in ext_rows}
-                frame["external_links"] = frame["entity_id"].map(lambda eid: counts.get(eid, (0, ""))[0])
-                frame["external_ids"] = frame["entity_id"].map(lambda eid: counts.get(eid, (0, ""))[1])
-            except Exception:
-                frame["external_links"] = 0
-                frame["external_ids"] = ""
-            col_search, col_category = st.columns([2, 1])
-            search = col_search.text_input("Search entity name or alias", key="entity_search")
-            category_filter = col_category.selectbox("Category", ["All"] + list(category_options.keys()), key="entity_category_filter")
-            if search:
-                pattern = search.strip()
-                frame = frame[frame["canonical_name"].fillna("").str.contains(pattern, case=False, regex=False) | frame["alt_names"].fillna("").str.contains(pattern, case=False, regex=False)]
-            if category_filter != "All":
-                frame = frame[frame["category_name"] == category_filter]
-            visible_columns = [c for c in ["entity_id", "canonical_name", "alt_names", "category_name", "mention_count", "external_links", "external_ids"] if c in frame.columns]
-            st.dataframe(frame[visible_columns], hide_index=True, width="stretch")
+        entity_catalogue.render_catalogue(profile_id, categories, documents)
+    with profile_tab:
+        entity_catalogue.render_profile(profile_id, categories)
+    with variants_tab:
+        entity_catalogue.render_variants(profile_id)
     with add_tab:
         with st.form("add_seed_entity_form"):
             canonical_name = st.text_input("Canonical name *")
@@ -754,49 +738,6 @@ def page_entities() -> None:
                     safe_rerun()
                 except Exception as exc:
                     st.error(f"Could not register entity: {exc}")
-    with edit_tab:
-        if not entities:
-            st.info("There are no entities to edit.")
-        else:
-            entity_map = {f"{e['entity_id']} — {e['canonical_name']}": dict(e) for e in entities}
-            selected = st.selectbox("Select entity", list(entity_map.keys()), key="edit_entity_selection")
-            entity = entity_map[selected]
-            with st.form("edit_entity_details_form"):
-                new_name = st.text_input("Canonical name", value=entity["canonical_name"] or "")
-                category_names = list(category_options.keys())
-                current_category = entity["category_name"]
-                category_index = category_names.index(current_category) if current_category in category_names else 0
-                new_category = st.selectbox("Category", category_names, index=category_index)
-                new_aliases = st.text_input("Alternative names", value=entity["alt_names"] or "")
-                new_description = st.text_area("Description", value=entity["description"] or "")
-                save = st.form_submit_button("Save Entity Changes", type="primary")
-            if save:
-                if not new_name.strip():
-                    st.error("Canonical name cannot be empty.")
-                else:
-                    with db.get_connection() as conn:
-                        db.update_entity_details(conn, entity["entity_id"], new_name.strip(), category_options[new_category], new_aliases.strip() or None, new_description.strip() or None)
-                    safe_rerun()
-            st.warning("Moving an entity to Trash hides it from active catalogues. Existing mentions remain stored.")
-            if st.button("Move Entity to Trash", key=f"trash_entity_{entity['entity_id']}"):
-                with db.get_connection() as conn:
-                    db.soft_delete_entity(conn, entity["entity_id"])
-                safe_rerun()
-            st.subheader("Mentions of this entity")
-            with db.get_connection() as conn:
-                mentions = db.get_mentions_for_entity(conn, entity["entity_id"])
-            if mentions:
-                for mention in mentions:
-                    with st.container(border=True):
-                        st.markdown(f"**{mention['mention_id']}** · `{mention['surface_form']}`")
-                        st.caption(f"Passage: {mention['passage_id']}")
-                        st.write(mention["plain_text"])
-                        if st.button("Move mention to Trash", key=f"trash_mention_{mention['mention_id']}"):
-                            with db.get_connection() as conn:
-                                db.delete_mention(conn, mention["mention_id"])
-                            safe_rerun()
-            else:
-                st.info("No active mentions are linked to this entity.")
     with document_tab:
         if not documents:
             st.info("Import documents to inspect document-specific entities.")
@@ -904,128 +845,14 @@ def page_entities() -> None:
             st.info("No pending candidates. Run a search above.")
 
 def page_relationships() -> None:
-    components.page_header("Relationship Management", "Researcher-controlled relationships, interpretations and evidence.")
+    components.page_header("Relationship Management", "Link finalised entities, review co-occurrence suggestions, edit, delete and document evidence.")
     with db.get_connection() as conn:
         documents = db.list_documents(conn)
         profile = get_active_profile(conn)
-    if not documents or not profile:
-        render_empty("Import documents and select a taxonomy profile first.")
+    if not profile:
+        render_empty("Select a taxonomy profile first.")
         return
-    profile_id = profile["profile_id"]
-    with db.get_connection() as conn:
-        entities = db.get_entities(conn, profile_id)
-        rel_types = db.get_relationship_types(conn, profile_id)
-    if len(entities) < 2 or not rel_types:
-        render_empty("Register at least two entities and relationship types first.")
-        return
-    doc_options = make_document_options(documents)
-    scope = st.selectbox("Scope", ["Selected document", "Unassigned / legacy", "All active relationships"], key="rel_scope")
-    doc_id = None
-    if scope == "Selected document":
-        doc_id = doc_options[st.selectbox("Research document", list(doc_options), key="rel_doc_v2")]
-    scope_key = {"Selected document": "doc", "Unassigned / legacy": "unassigned", "All active relationships": "all"}[scope]
-    with db.get_connection() as conn:
-        relations = db.list_relationships(conn, scope=scope_key, doc_id=doc_id)
-    entity_options = {f"{e['entity_id']} — {e['canonical_name']}": e["entity_id"] for e in entities}
-    entity_labels = list(entity_options)
-    type_options = {r["name"]: r["type_id"] for r in rel_types}
-    type_names = list(type_options)
-    assessments = ["unassessed", "tentative", "supported", "strong", "contested", "rejected"]
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Active", len(relations))
-    m2.metric("Document-specific", sum(1 for r in relations if r["doc_id"]))
-    m3.metric("Unassigned", sum(1 for r in relations if not r["doc_id"]))
-    m4.metric("With evidence", sum(1 for r in relations if r["evidence_count"]))
-    st.divider()
-    if not relations:
-        st.info("No relationships in this scope.")
-        return
-    for relation in relations:
-        rel_id = relation["relationship_id"]
-        with st.container(border=True):
-            st.markdown(f"**{relation['source_name']}** `[{relation['type_name']}]` **{relation['target_name']}**")
-            if relation["description"]:
-                st.write(relation["description"])
-            st.caption(f"{rel_id} · Doc: {relation['doc_id'] or '🌐 Unassigned'} · Assessment: {relation['research_assessment'] or 'unassessed'} · Evidence: {relation['evidence_count']}")
-            src_cur = next((k for k, v in entity_options.items() if v == relation["source_entity_id"]), entity_labels[0])
-            tgt_cur = next((k for k, v in entity_options.items() if v == relation["target_entity_id"]), entity_labels[0])
-            typ_cur = relation["type_name"] if relation["type_name"] in type_options else type_names[0]
-            asmt_cur = relation["research_assessment"] if relation["research_assessment"] in assessments else "unassessed"
-            doc_assign = {"🌐 Unassigned / Global": None}
-            doc_assign.update(doc_options)
-            cur_doc_label = next((k for k, v in doc_assign.items() if v == relation["doc_id"]), "🌐 Unassigned / Global")
-            with st.expander("Edit relationship & assign document"):
-                with st.form(f"edit_rel_{rel_id}"):
-                    e_src = st.selectbox("Source entity", entity_labels, index=entity_labels.index(src_cur))
-                    e_tgt = st.selectbox("Target entity", entity_labels, index=entity_labels.index(tgt_cur))
-                    e_typ = st.selectbox("Relationship type", type_names, index=type_names.index(typ_cur))
-                    e_desc = st.text_area("Description / interpretation", value=relation["description"] or "")
-                    e_asmt = st.selectbox("Research assessment", assessments, index=assessments.index(asmt_cur))
-                    e_doc = st.selectbox("Document association", list(doc_assign), index=list(doc_assign).index(cur_doc_label))
-                    if st.form_submit_button("Save changes", type="primary"):
-                        if e_src == e_tgt:
-                            st.error("Source and target must differ.")
-                        else:
-                            with db.get_connection() as conn:
-                                db.update_relationship(conn, rel_id, entity_options[e_src], entity_options[e_tgt], type_options[e_typ], e_desc.strip(), doc_id=doc_assign[e_doc], research_assessment=e_asmt)
-                            safe_rerun()
-            with st.expander("Evidence & provenance"):
-                with db.get_connection() as conn:
-                    evidence = rows_as_dicts(db.get_evidence_for_relationship(conn, rel_id))
-                for item in evidence:
-                    with st.container(border=True):
-                        st.markdown(f"**{item['evidence_domain']}** · `{item['verification_status'] or 'unverified'}`")
-                        st.write(item["source_text"])
-                        meta = [p for p in [item.get("author"), item.get("source_title"), item.get("publication_year"), item.get("page_reference"), item.get("url")] if p]
-                        if meta:
-                            st.caption("📖 " + " | ".join(str(m) for m in meta))
-                        if item.get("researcher_note"):
-                            st.caption(f"Note: {item['researcher_note']}")
-                        if st.button("Soft-delete evidence", key=f"dele_{item['evidence_id']}"):
-                            with db.get_connection() as conn:
-                                db.soft_delete_evidence(conn, item["evidence_id"])
-                            safe_rerun()
-                with st.form(f"add_ev_{rel_id}"):
-                    dom = st.selectbox("Domain", ["Literary", "Historical", "Geographical"], key=f"dom_{rel_id}")
-                    stxt = st.text_area("Evidence passage / source text *", key=f"stxt_{rel_id}")
-                    ctx = st.text_input("Context / notes", key=f"ctx_{rel_id}")
-                    c1, c2 = st.columns(2)
-                    author = c1.text_input("Author", key=f"au_{rel_id}")
-                    title = c1.text_input("Title", key=f"ti_{rel_id}")
-                    year = c2.text_input("Year", key=f"yr_{rel_id}")
-                    pages = c2.text_input("Pages", key=f"pg_{rel_id}")
-                    url = st.text_input("URL", key=f"url_{rel_id}")
-                    ver = st.selectbox("Verification", ["unverified", "checked", "corroborated", "contested", "rejected"], key=f"ver_{rel_id}")
-                    note = st.text_area("Researcher note", key=f"note_{rel_id}")
-                    if st.form_submit_button("Attach evidence", type="primary"):
-                        if not stxt.strip():
-                            st.error("Source text required.")
-                        else:
-                            with db.get_connection() as conn:
-                                db.add_evidence_bundle(conn, rel_id, dom, stxt.strip(), ctx.strip(), author=author.strip() or None, source_title=title.strip() or None, publication_year=year.strip() or None, page_reference=pages.strip() or None, url=url.strip() or None, verification_status=ver, researcher_note=note.strip() or None)
-                            safe_rerun()
-            st.warning("Moving to Trash hides this relationship but preserves its evidence and provenance.")
-            confirm = st.checkbox("Confirm move to Trash", key=f"cf_{rel_id}")
-            if st.button("Move relationship to Trash", disabled=not confirm, key=f"tr_{rel_id}"):
-                with db.get_connection() as conn:
-                    db.soft_delete_relationship(conn, rel_id)
-                safe_rerun()
-    st.subheader("Add new relationship")
-    with st.form("add_rel_v2"):
-        a_src = st.selectbox("Source entity", entity_labels)
-        a_tgt = st.selectbox("Target entity", entity_labels)
-        a_typ = st.selectbox("Relationship type", type_names)
-        a_desc = st.text_area("Description / interpretation")
-        a_asmt = st.selectbox("Research assessment", assessments)
-        a_doc = st.selectbox("Document association", list(doc_assign))
-        if st.form_submit_button("Save relationship", type="primary"):
-            if a_src == a_tgt:
-                st.error("Source and target must differ.")
-            else:
-                with db.get_connection() as conn:
-                    rid = db.save_relationship(conn, entity_options[a_src], entity_options[a_tgt], type_options[a_typ], a_desc.strip(), doc_id=doc_assign[a_doc], research_assessment=a_asmt)
-                st.success(f"Saved {rid}.")
-                safe_rerun()
+    relationship_manager.render(profile["profile_id"], documents)
 
 def _candidate_phrase_options(passage_text: str, start: int, end: int) -> dict[str, tuple[int, int]]:
     import re
@@ -1095,6 +922,8 @@ def page_ai_review() -> None:
         all_pending = db.count_candidates(conn, doc_id)
         candidates = rows_as_dicts(db.get_candidates_paginated(conn, doc_id, 100, 0, min_conf))
         entities = db.get_entities(conn, profile_id)
+    if st.session_state.get("ai_review_flash"):
+        st.success(st.session_state.pop("ai_review_flash"))
     st.caption(f"{total} pending candidate(s) at confidence ≥ {min_conf:.2f}, strongest first"
                + (f" · {all_pending - total} weaker ones hidden" if all_pending > total else "")
                + (f" · showing the first {len(candidates)}" if total > len(candidates) else ""))
@@ -1168,11 +997,22 @@ def page_ai_review() -> None:
             new_name = selected_phrase
             if decision == "Link to existing entity":
                 if entity_options:
-                    linked_entity = st.selectbox("Existing entity", list(entity_options), key=f"candidate_link_entity_{candidate['candidate_id']}")
+                    match_id, match_how = name_variants.match_entity(selected_phrase, entities)
+                    labels = list(entity_options)
+                    match_index = next((i for i, lab in enumerate(labels) if entity_options[lab] == match_id), 0)
+                    linked_entity = st.selectbox("Existing entity", labels, index=match_index,
+                                                 key=f"candidate_link_entity_{candidate['candidate_id']}_{match_id or ''}")
+                    if match_id:
+                        st.caption(f"Preselected: {match_how}.")
                 else:
                     st.info("No existing entity. Choose Create new entity.")
             elif decision == "Create new entity":
                 new_name = st.text_input("Canonical entity name", value=selected_phrase, key=f"candidate_canonical_{candidate['candidate_id']}_{zlib.crc32(selected_phrase.encode('utf-8'))}")
+            apply_all = False
+            if decision in ("Link to existing entity", "Create new entity") and same_text_pending > 1:
+                apply_all = st.checkbox(f"Apply to all {same_text_pending} pending suggestions reading '{candidate['surface_form']}' in this document",
+                                        key=f"candidate_apply_all_{candidate['candidate_id']}",
+                                        help="Each occurrence is linked with the same edit. Occurrences where the edit would give a different text stay pending.")
             if st.button("Apply researcher decision", type="primary", key=f"candidate_apply_v2_{candidate['candidate_id']}", disabled=bool(edit_error)):
                 if decision == "Defer":
                     st.info("Candidate remains pending.")
@@ -1194,6 +1034,11 @@ def page_ai_review() -> None:
                                 conn.execute("INSERT INTO entities (entity_id, profile_id, canonical_name, category_id, created_at) VALUES (?, ?, ?, ?, ?)", (entity_id, profile_id, new_name.strip(), categories_by_name[category], db.utc_now()))
                             db.save_mention(conn, entity_id=entity_id, doc_id=doc_id, passage_id=candidate["passage_id"], surface_form=selected_phrase, char_start=phrase_start, char_end=phrase_end)
                             db.update_candidate_status(conn, candidate["candidate_id"], "accepted")
+                            if apply_all:
+                                linked, skipped = entity_ops.accept_candidates_by_surface(
+                                    conn, doc_id, candidate["surface_form"], entity_id,
+                                    rel_start=phrase_start - start, rel_end=phrase_end - start, linked_text=selected_phrase)
+                                st.session_state["ai_review_flash"] = f"Linked {linked + 1} occurrence(s)" + (f"; {skipped} left pending (edit did not fit)." if skipped else ".")
                         st.success("Selected phrase has been annotated.")
                         safe_rerun()
                     except Exception as exc:

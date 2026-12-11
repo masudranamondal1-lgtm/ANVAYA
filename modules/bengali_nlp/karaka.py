@@ -156,6 +156,9 @@ def discover_names(passages, tokenize, norm, known: dict, rejected=frozenset()):
                 e.frames["vocative"] += 1
     found = {}
     for stem, e in ev.items():
+        # genitive of a word that also occurs bare (নীলকুঠির -> নীলকুঠি) is not a separate name
+        if stem.endswith("র") and len(stem) > 3 and stem[-2] in VOWEL_SIGNS + "েোৈৌ" and ev.get(stem[:-1]) is not None and ev[stem[:-1]].bare:
+            continue
         if norm(stem) in known or norm(stem) in rejected or e.bare == 0 and not e.fused_full:
             continue
         if class_forms.get(stem, 0) >= 1 and e.score() < 12:

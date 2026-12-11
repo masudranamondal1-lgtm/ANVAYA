@@ -3,7 +3,7 @@ from .lexicon import VERB_ROOTS, VERB_INFLECTIONS, SPEECH_MENTAL_VERBS, GENERIC_
 
 # Multi-character endings only.  Single letters (ল, ত, ব, রা) used to be listed here, which
 # wrongly rejected ordinary names such as রতিলাল or রামলাল.
-VERB_ENDINGS = {"চ্ছে", "য়েছে", "তেছে", "লাম", "লেন", "বেন", "তাম", "তেন", "ছে", "লো", "ছিল", "ছিলেন", "ছেন", "চ্ছিল", "চ্ছেন"}
+VERB_ENDINGS = {"চ্ছে", "য়েছে", "তেছে", "লাম", "লেন", "বেন", "তাম", "তেন", "ছে", "লো", "ছিল", "ছিলেন", "ছেন", "চ্ছিল", "চ্ছেন", "চেন", "চ্চেন", "চ্চে", "চ্ছিস", "েচিস"}
 
 
 def is_verb(word: str) -> bool:
