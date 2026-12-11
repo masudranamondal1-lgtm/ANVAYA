@@ -28,19 +28,32 @@ def render_catalogue(profile_id: int, categories, documents) -> None:
     category_options = {c["name"]: c["category_id"] for c in categories}
     doc_labels = {"All documents": None}
     doc_labels.update({f"{d['doc_id']} — {d['title'] or 'Untitled'}": d["doc_id"] for d in documents})
-    c1, c2, c3, c4 = st.columns([2, 1.2, 1.6, 0.8])
+    c1, c2, c3, c4 = st.columns([2, 1.2, 1.6, 1.4])
     search = c1.text_input("Search name, alias or written form", key="cat_search")
     cat_filter = c2.selectbox("Category", ["All"] + list(category_options), key="cat_filter")
     doc_label = c3.selectbox("Count mentions in", list(doc_labels), key="cat_doc")
-    min_m = c4.number_input("Min. mentions", 0, 100000, 0, key="cat_min")
+    scope = c4.selectbox("Show", ["Mentioned in these documents", "All entities", "Never mentioned"], key="cat_scope",
+                         help="Entities belong to the taxonomy profile, not to a document: entities created for deleted documents stay until you trash them.")
     with db.get_connection() as conn:
         rows = ops.entity_frequency(conn, profile_id, doc_labels[doc_label])
+    unmentioned = [r["entity_id"] for r in rows if not r["mentions"]]
+    if scope == "Mentioned in these documents":
+        rows = [r for r in rows if r["mentions"]]
+    elif scope == "Never mentioned":
+        rows = [r for r in rows if not r["mentions"]]
+    if unmentioned and doc_labels[doc_label] is None:
+        with st.expander(f"🧹 {len(unmentioned)} entit{'y has' if len(unmentioned) == 1 else 'ies have'} no mention in any active document"):
+            st.caption("Often seed entities or entities from deleted documents. They still steer automatic suggestions.")
+            ok = st.checkbox(f"Yes, move all {len(unmentioned)} to Trash", key="cat_trash_unmentioned_ok")
+            if st.button("Move unmentioned entities to Trash", disabled=not ok, key="cat_trash_unmentioned"):
+                with db.get_connection() as conn:
+                    ops.trash_entities(conn, unmentioned)
+                st.rerun()
     if search.strip():
         q = search.strip().lower()
         rows = [r for r in rows if q in r["canonical_name"].lower() or q in r["alt_names"].lower() or q in r["variant_summary"].lower()]
     if cat_filter != "All":
         rows = [r for r in rows if r["category_name"] == cat_filter]
-    rows = [r for r in rows if r["mentions"] >= min_m]
     m1, m2, m3 = st.columns(3)
     m1.metric("Entities shown", len(rows))
     m2.metric("Mentions", sum(r["mentions"] for r in rows))
@@ -50,7 +63,7 @@ def render_catalogue(profile_id: int, categories, documents) -> None:
         return
     frame = pd.DataFrame([{"select": False, "entity_id": r["entity_id"], "name": r["canonical_name"], "category": r["category_name"],
                            "mentions": r["mentions"], "documents": r["documents"], "written forms (frequency)": r["variant_summary"],
-                           "aliases": r["alt_names"]} for r in rows])
+                           "aliases": r["alt_names"], "auto-suggest": bool(r["auto_suggest"])} for r in rows])
     edited = st.data_editor(frame, hide_index=True, width="stretch", key="cat_table",
                             disabled=[c for c in frame.columns if c != "select"],
                             column_config={"select": st.column_config.CheckboxColumn("✓", width="small"),
@@ -68,7 +81,15 @@ def render_catalogue(profile_id: int, categories, documents) -> None:
         st.caption("Tick rows in the ✓ column to merge, re-categorise or move several entities at once.")
         return
     by_id = {r["entity_id"]: r for r in rows}
-    a1, a2, a3 = st.columns(3)
+    a1, a2, a3, a4 = st.columns(4)
+    with a4.container(border=True):
+        st.markdown("**Automatic suggestion**")
+        st.caption("Off = recognition no longer proposes every occurrence of this name (useful for generic words like নদী).")
+        on = st.radio("Suggest automatically", ["Off", "On"], horizontal=True, key="cat_bulk_auto")
+        if st.button("Apply", key="cat_bulk_auto_btn"):
+            with db.get_connection() as conn:
+                ops.set_auto_suggest(conn, chosen, on == "On")
+            st.rerun()
     with a1.container(border=True):
         st.markdown("**Merge selected**")
         if len(chosen) < 2:
@@ -117,6 +138,18 @@ def render_profile(profile_id: int, categories) -> None:
         per_doc = ops.mentions_per_document(conn, eid)
         rels = ops.relationships_for_entity(conn, eid)
         full = conn.execute("SELECT * FROM entities WHERE entity_id = ?", (eid,)).fetchone()
+    with db.get_connection() as conn:
+        bad = ops.suspicious_links(conn, eid)
+        history = ops.entity_edit_history(conn, eid)
+    if bad:
+        with st.container(border=True):
+            st.warning(f"⚠️ {sum(b['mentions'] for b in bad)} mention(s) in {len(bad)} written form(s) share nothing with this entity's names — "
+                       "probably linked here by mistake: " + ", ".join(b["surface_form"] for b in bad[:20]))
+            if st.button("Return these mentions to the review queue", key=f"profile_return_{eid}",
+                         help="Unlinks them and makes their suggestions pending again, so you can decide each word anew."):
+                with db.get_connection() as conn:
+                    ops.return_mentions_to_review(conn, [mid for b in bad for mid in b["mention_ids"]])
+                st.rerun()
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Mentions", e["mentions"])
     m2.metric("Documents", e["documents"])
@@ -144,6 +177,23 @@ def render_profile(profile_id: int, categories) -> None:
                     st.rerun()
                 except ValueError as exc:
                     st.error(str(exc))
+        auto = st.toggle("Suggest this entity automatically during recognition", value=bool(e["auto_suggest"]), key=f"profile_auto_{eid}")
+        if auto != bool(e["auto_suggest"]):
+            with db.get_connection() as conn:
+                ops.set_auto_suggest(conn, [eid], auto)
+            st.rerun()
+        if history:
+            with st.expander(f"Edit history ({len(history)})"):
+                for h in history:
+                    c1, c2 = st.columns([4, 1])
+                    before = ", ".join(f"{k}: {v}" for k, v in h["old"].items() if h["new"].get(k) != v)
+                    after = ", ".join(f"{k}: {v}" for k, v in h["new"].items() if h["old"].get(k) != v)
+                    c1.markdown(f"<small>{h['timestamp'][:16]}</small><br>before — {html.escape(before or '(no change)')}<br>after — {html.escape(after or '(no change)')}",
+                                unsafe_allow_html=True)
+                    if c2.button("Restore 'before'", key=f"hist_{h['log_id']}"):
+                        with db.get_connection() as conn:
+                            ops.restore_entity_version(conn, eid, h["log_id"])
+                        st.rerun()
         with st.container(border=True):
             st.markdown("**Move to Trash**")
             sure = st.checkbox("Yes, move this entity to Trash", key=f"profile_trash_ok_{eid}")
@@ -155,13 +205,15 @@ def render_profile(profile_id: int, categories) -> None:
     with right:
         st.markdown("**Written forms in the texts**")
         if e["variants"]:
-            for form, n in e["variants"]:
-                c1, c2 = st.columns([3, 1.3])
-                c1.markdown(f"{html.escape(form)} — **{n}**")
-                if form != full["canonical_name"] and c2.button("Use as name", key=f"canon_{eid}_{form}"):
-                    with db.get_connection() as conn:
-                        ops.make_canonical(conn, eid, form)
-                    st.rerun()
+            st.markdown(" · ".join(f"{html.escape(form)} **×{n}**" for form, n in e["variants"]))
+            others_forms = [f for f, _ in e["variants"] if f != full["canonical_name"]]
+            if others_forms:
+                with st.expander("Rename to one of these forms"):
+                    pick = st.selectbox("New canonical name", others_forms, key=f"canon_pick_{eid}")
+                    if st.button("Rename (old name becomes an alias)", key=f"canon_{eid}"):
+                        with db.get_connection() as conn:
+                            ops.make_canonical(conn, eid, pick)
+                        st.rerun()
             unlisted = [f for f, _ in e["variants"] if f != full["canonical_name"] and f not in [a.strip() for a in (full["alt_names"] or "").split(",")]]
             if unlisted and st.button(f"Add {len(unlisted)} written form(s) as aliases", key=f"alias_all_{eid}"):
                 with db.get_connection() as conn:

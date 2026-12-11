@@ -19,7 +19,7 @@ import pydeck as pdk
 from database import db
 from modules import parser, exporter, ai_recognizer, text_analysis
 from modules.bengali_nlp import span_editor
-from ui import theme, components, decorations, settings_page, entity_catalogue, relationship_manager
+from ui import theme, components, decorations, settings_page, entity_catalogue, relationship_manager, review_queue
 from database import entity_ops
 from modules.bengali_nlp import variants as name_variants
 
@@ -882,11 +882,11 @@ def page_ai_review() -> None:
     components.page_header("AI Candidate Review", "Choose a suggested word or phrase, then accept, link, reject or defer it.")
     with db.get_connection() as conn:
         documents = db.list_documents(conn)
-        profiles = db.get_profiles(conn)
-    if not documents or not profiles:
+        profile = get_active_profile(conn)
+    if not documents or not profile:
         st.info("Import documents and configure a taxonomy profile first.")
         return
-    profile_id = profiles[0]["profile_id"]
+    profile_id = profile["profile_id"]
     with db.get_connection() as conn:
         categories = db.get_categories(conn, profile_id)
         entities = db.get_entities(conn, profile_id)
@@ -904,8 +904,8 @@ def page_ai_review() -> None:
             def progress_update(current, total):
                 progress.progress(current / total if total else 1.0, text=f"Scanning passage {current} of {total}")
             with db.get_connection() as conn:
-                rejected_before = db.get_rejected_surfaces(conn)
-            found = ai_recognizer.recognize_candidates(passages, category_map, entities, progress_callback=progress_update, rejected_surfaces=rejected_before)
+                never_suggest = entity_ops.suppressed_forms(conn)   # only words the researcher explicitly excluded
+            found = ai_recognizer.recognize_candidates(passages, category_map, entities, progress_callback=progress_update, rejected_surfaces=never_suggest)
             with db.get_connection() as conn:
                 removed = db.clear_pending_candidates(conn, doc_id) if st.session_state.get("ai_review_replace_pending", True) else 0
                 count = db.bulk_save_candidates(conn, found)
@@ -917,16 +917,29 @@ def page_ai_review() -> None:
             st.error(f"Recognition failed: {exc}")
     min_conf = st.slider("Minimum confidence", 0.0, 1.0, 0.7, 0.05, key="ai_review_min_conf",
                          help="Weaker suggestions (for example kind-terms such as 'ভেটকি মাছ') stay in the queue but are hidden until you lower this.")
+    if st.session_state.get("ai_review_flash"):
+        st.success(st.session_state.pop("ai_review_flash"))
+    tab_word, tab_one, tab_dec = st.tabs(["Review by word (recommended)", "One by one", "Decisions & corrections"])
+    with tab_word:
+        review_queue.render_grouped(doc_id, profile_id, categories, min_conf)
+    with tab_one:
+        _review_one_by_one(doc_id, profile_id, categories, min_conf)
+    with tab_dec:
+        review_queue.render_decisions(doc_id, profile_id)
+
+def _review_one_by_one(doc_id, profile_id, categories, min_conf) -> None:
     with db.get_connection() as conn:
         total = db.count_candidates(conn, doc_id, min_conf)
         all_pending = db.count_candidates(conn, doc_id)
-        candidates = rows_as_dicts(db.get_candidates_paginated(conn, doc_id, 100, 0, min_conf))
         entities = db.get_entities(conn, profile_id)
-    if st.session_state.get("ai_review_flash"):
-        st.success(st.session_state.pop("ai_review_flash"))
+    per_page = 20
+    pages = max(1, -(-total // per_page))
+    page = st.number_input(f"Page (of {pages})", 1, pages, 1, key=f"one_by_one_page_{doc_id}")
+    with db.get_connection() as conn:
+        candidates = rows_as_dicts(db.get_candidates_paginated(conn, doc_id, per_page, (page - 1) * per_page, min_conf))
     st.caption(f"{total} pending candidate(s) at confidence ≥ {min_conf:.2f}, strongest first"
                + (f" · {all_pending - total} weaker ones hidden" if all_pending > total else "")
-               + (f" · showing the first {len(candidates)}" if total > len(candidates) else ""))
+               + (f" · showing {len(candidates)} on this page" if total > len(candidates) else ""))
     if not candidates:
         st.info("No pending candidates in this document at this confidence level.")
         return
@@ -976,9 +989,10 @@ def page_ai_review() -> None:
             with db.get_connection() as conn:
                 same_text_pending = db.count_pending_by_surface(conn, doc_id, candidate["surface_form"])
             if same_text_pending > 1:
-                if st.button(f"Reject all {same_text_pending} pending suggestions reading '{candidate['surface_form']}' in this document",
-                             key=f"candidate_reject_same_{candidate['candidate_id']}",
-                             help="Marks them rejected (they stay in the database and will not be proposed again). Use it for words that are clearly not entities."):
+                sure_all = st.checkbox(f"Reject all {same_text_pending} pending suggestions reading '{candidate['surface_form']}' (only for words that are not entities)",
+                                       key=f"candidate_reject_same_ok_{candidate['candidate_id']}")
+                if sure_all and st.button("Confirm reject all", key=f"candidate_reject_same_{candidate['candidate_id']}",
+                                          help="They can be restored under Decisions & corrections."):
                     with db.get_connection() as conn:
                         db.reject_pending_by_surface(conn, doc_id, candidate["surface_form"])
                     safe_rerun()
@@ -992,15 +1006,16 @@ def page_ai_review() -> None:
                 continue
             category_index = category_names.index(suggested_category) if suggested_category in category_names else 0
             category = st.selectbox("Category", category_names, index=category_index, key=f"candidate_category_v2_{candidate['candidate_id']}")
-            decision = st.radio("Decision", ["Link to existing entity", "Create new entity", "Reject", "Defer"], horizontal=True, key=f"candidate_decision_{candidate['candidate_id']}")
+            match_id, match_how = name_variants.match_entity(selected_phrase, entities)
+            decision = st.radio("Decision", ["Link to existing entity", "Create new entity", "Reject", "Defer"], index=0 if match_id else 1,
+                                horizontal=True, key=f"candidate_decision_{candidate['candidate_id']}_{bool(match_id)}")
             linked_entity = None
             new_name = selected_phrase
             if decision == "Link to existing entity":
                 if entity_options:
-                    match_id, match_how = name_variants.match_entity(selected_phrase, entities)
                     labels = list(entity_options)
-                    match_index = next((i for i, lab in enumerate(labels) if entity_options[lab] == match_id), 0)
-                    linked_entity = st.selectbox("Existing entity", labels, index=match_index,
+                    match_index = next((i for i, lab in enumerate(labels) if entity_options[lab] == match_id), None)
+                    linked_entity = st.selectbox("Existing entity", labels, index=match_index, placeholder="Choose the entity…",
                                                  key=f"candidate_link_entity_{candidate['candidate_id']}_{match_id or ''}")
                     if match_id:
                         st.caption(f"Preselected: {match_how}.")

@@ -76,6 +76,8 @@ def _is_name_like(word: str) -> bool:
 def _known_roots(existing_entities) -> dict:
     known = {}
     for e in existing_entities:
+        if "auto_suggest" in e.keys() and e["auto_suggest"] == 0:
+            continue   # the researcher switched automatic suggestion off for this entity (e.g. a generic noun like নদী)
         known[_norm(e["canonical_name"])] = e["category_id"]
         alt = e["alt_names"]
         if alt:

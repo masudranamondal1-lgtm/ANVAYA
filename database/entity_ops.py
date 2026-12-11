@@ -34,7 +34,7 @@ def entity_frequency(conn, profile_id, doc_id=None) -> list[dict]:
     doc_clause, params = ("AND m.doc_id = ?", [doc_id]) if doc_id else ("", [])
     rows = conn.execute(f"""
         SELECT e.entity_id, e.canonical_name, e.alt_names, e.category_id, c.name AS category_name,
-               e.description, e.notes, m.surface_form, m.doc_id, COUNT(m.mention_id) AS n
+               e.description, e.notes, COALESCE(e.auto_suggest, 1) AS auto_suggest, m.surface_form, m.doc_id, COUNT(m.mention_id) AS n
         FROM entities e JOIN entity_categories c ON c.category_id = e.category_id
         LEFT JOIN mentions m ON m.entity_id = e.entity_id AND m.deleted_at IS NULL {doc_clause}
              AND m.doc_id IN (SELECT doc_id FROM documents WHERE deleted_at IS NULL)
@@ -45,7 +45,7 @@ def entity_frequency(conn, profile_id, doc_id=None) -> list[dict]:
         e = out.setdefault(r["entity_id"], {
             "entity_id": r["entity_id"], "canonical_name": r["canonical_name"], "alt_names": r["alt_names"] or "",
             "category_id": r["category_id"], "category_name": r["category_name"], "description": r["description"] or "",
-            "notes": r["notes"] or "", "mentions": 0, "docs": set(), "variants": defaultdict(int)})
+            "notes": r["notes"] or "", "auto_suggest": r["auto_suggest"], "mentions": 0, "docs": set(), "variants": defaultdict(int)})
         if r["surface_form"] is not None and r["n"]:
             e["mentions"] += r["n"]
             e["docs"].add(r["doc_id"])
@@ -412,3 +412,152 @@ def relationships_for_entity(conn, entity_id) -> list[dict]:
         JOIN entities s ON s.entity_id = r.source_entity_id JOIN entities t ON t.entity_id = r.target_entity_id
         JOIN relationship_types rt ON rt.type_id = r.type_id
         WHERE r.deleted_at IS NULL AND (r.source_entity_id = ? OR r.target_entity_id = ?)""", (entity_id, entity_id))]
+
+
+# ================================================================ review safety & repair
+def ensure_review_tables(conn) -> None:
+    ensure_tables(conn)
+    conn.execute("CREATE TABLE IF NOT EXISTS suppressed_forms (form TEXT PRIMARY KEY, created_at TEXT NOT NULL)")
+
+
+def suppress_form(conn, form) -> None:
+    ensure_review_tables(conn)
+    conn.execute("INSERT OR IGNORE INTO suppressed_forms VALUES (?, ?)", (form, db.utc_now()))
+    db.log_audit(conn, "suppressed_forms", form, "created")
+
+
+def unsuppress_form(conn, form) -> None:
+    ensure_review_tables(conn)
+    conn.execute("DELETE FROM suppressed_forms WHERE form = ?", (form,))
+    db.log_audit(conn, "suppressed_forms", form, "deleted")
+
+
+def suppressed_forms(conn) -> list[str]:
+    ensure_review_tables(conn)
+    return [r[0] for r in conn.execute("SELECT form FROM suppressed_forms ORDER BY form")]
+
+
+def pending_groups(conn, doc_id, min_conf=0.0) -> list[dict]:
+    """Pending suggestions grouped by their exact text, most frequent first."""
+    return [dict(r) for r in conn.execute("""
+        SELECT c.surface_form, COUNT(*) AS n, MAX(c.confidence_score) AS confidence,
+               GROUP_CONCAT(DISTINCT c.recognition_method) AS methods,
+               (SELECT c2.suggested_category_id FROM entity_candidates c2 WHERE c2.doc_id = c.doc_id AND c2.surface_form = c.surface_form
+                  AND c2.review_status = 'pending' GROUP BY c2.suggested_category_id ORDER BY COUNT(*) DESC LIMIT 1) AS category_id,
+               MIN(c.candidate_id) AS first_id
+        FROM entity_candidates c WHERE c.doc_id = ? AND c.review_status = 'pending'
+        GROUP BY c.surface_form HAVING MAX(COALESCE(c.confidence_score, 0)) >= ?
+        ORDER BY n DESC, confidence DESC, c.surface_form""", (doc_id, min_conf))]
+
+
+def group_samples(conn, doc_id, surface, limit=4) -> list[dict]:
+    return [dict(r) for r in conn.execute("""
+        SELECT c.candidate_id, c.passage_id, c.char_start, c.char_end, c.contextual_evidence, c.recognition_method, p.plain_text
+        FROM entity_candidates c JOIN passages p ON p.passage_id = c.passage_id
+        WHERE c.doc_id = ? AND c.surface_form = ? AND c.review_status = 'pending' ORDER BY p.rowid LIMIT ?""", (doc_id, surface, limit))]
+
+
+def create_entity(conn, profile_id, name, category_id, alt_names=None, description=None) -> str:
+    if not name or not name.strip():
+        raise ValueError("Entity name cannot be empty.")
+    eid = db.next_entity_id(conn)
+    conn.execute("INSERT INTO entities (entity_id, profile_id, canonical_name, category_id, alt_names, description, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                 (eid, profile_id, name.strip(), category_id, alt_names, description, db.utc_now()))
+    db.log_audit(conn, "entities", eid, "created", new_value=name.strip())
+    return eid
+
+
+def reject_group(conn, doc_id, surface, never_again=False) -> int:
+    n = conn.execute("UPDATE entity_candidates SET review_status = 'rejected' WHERE doc_id = ? AND surface_form = ? AND review_status = 'pending'",
+                     (doc_id, surface)).rowcount
+    db.log_audit(conn, "entity_candidates", f"{doc_id}:{surface}", "rejected", new_value=str(n))
+    if never_again:
+        suppress_form(conn, surface)
+    return n
+
+
+def decision_summary(conn, doc_id) -> list[dict]:
+    return [dict(r) for r in conn.execute("""
+        SELECT surface_form, SUM(review_status = 'accepted') AS accepted, SUM(review_status = 'rejected') AS rejected,
+               SUM(review_status = 'pending') AS pending
+        FROM entity_candidates WHERE doc_id = ? GROUP BY surface_form HAVING accepted > 0 OR rejected > 0
+        ORDER BY rejected DESC, accepted DESC""", (doc_id,))]
+
+
+def restore_rejected(conn, doc_id, surface) -> int:
+    n = conn.execute("UPDATE entity_candidates SET review_status = 'pending' WHERE doc_id = ? AND surface_form = ? AND review_status = 'rejected'",
+                     (doc_id, surface)).rowcount
+    db.log_audit(conn, "entity_candidates", f"{doc_id}:{surface}", "restored_to_pending", new_value=str(n))
+    return n
+
+
+def suspicious_links(conn, entity_id) -> list[dict]:
+    """Written forms linked to this entity that share nothing with its names (likely wrong links)."""
+    from modules.bengali_nlp.variants import entity_names, norm, variant_reason
+    e = conn.execute("SELECT canonical_name, alt_names FROM entities WHERE entity_id = ?", (entity_id,)).fetchone()
+    names = entity_names(e)
+    out = []
+    for r in conn.execute("SELECT surface_form, COUNT(*) AS n, GROUP_CONCAT(mention_id) AS ids FROM mentions WHERE entity_id = ? AND deleted_at IS NULL GROUP BY surface_form",
+                          (entity_id,)):
+        form = r["surface_form"]
+        if any(norm(form) == norm(n) or variant_reason(form, n) for n in names):
+            continue
+        out.append({"surface_form": form, "mentions": r["n"], "mention_ids": r["ids"].split(",")})
+    return out
+
+
+def return_mentions_to_review(conn, mention_ids) -> int:
+    """Unlink mentions and put their suggestions back in the review queue (pending)."""
+    n = 0
+    for mid in mention_ids:
+        m = conn.execute("SELECT * FROM mentions WHERE mention_id = ? AND deleted_at IS NULL", (mid,)).fetchone()
+        if not m:
+            continue
+        conn.execute("UPDATE mentions SET deleted_at = ? WHERE mention_id = ?", (db.utc_now(), mid))
+        cand = conn.execute("SELECT candidate_id FROM entity_candidates WHERE passage_id = ? AND char_start = ? AND char_end = ?",
+                            (m["passage_id"], m["char_start"], m["char_end"])).fetchone()
+        if cand:
+            conn.execute("UPDATE entity_candidates SET review_status = 'pending' WHERE candidate_id = ?", (cand[0],))
+        else:
+            conn.execute("""INSERT INTO entity_candidates (doc_id, passage_id, surface_form, char_start, char_end, suggested_category_id,
+                            confidence_score, recognition_method, contextual_evidence, created_at) VALUES (?, ?, ?, ?, ?, NULL, 0.9, ?, ?, ?)""",
+                         (m["doc_id"], m["passage_id"], m["surface_form"], m["char_start"], m["char_end"], "returned_for_review",
+                          f"Returned from {m['entity_id']} for a new decision", db.utc_now()))
+        db.log_audit(conn, "mentions", mid, "returned_to_review", old_value=m["entity_id"])
+        n += 1
+    return n
+
+
+def entity_edit_history(conn, entity_id) -> list[dict]:
+    rows = conn.execute("SELECT log_id, old_value, new_value, timestamp FROM audit_log WHERE record_type = 'entities' AND record_id = ? AND operation = 'updated' ORDER BY log_id DESC",
+                        (entity_id,)).fetchall()
+    out = []
+    for r in rows:
+        try:
+            old = json.loads(r["old_value"] or "{}")
+            new = json.loads(r["new_value"] or "{}")
+        except ValueError:
+            continue
+        out.append({"log_id": r["log_id"], "timestamp": r["timestamp"], "old": old, "new": new})
+    return out
+
+
+def restore_entity_version(conn, entity_id, log_id) -> None:
+    """Put back the values an edit replaced (canonical name, aliases, category ...)."""
+    row = conn.execute("SELECT old_value FROM audit_log WHERE log_id = ? AND record_id = ? AND operation = 'updated'", (log_id, entity_id)).fetchone()
+    if not row:
+        raise ValueError("Edit record not found.")
+    old = {k: v for k, v in json.loads(row["old_value"]).items() if k in ENTITY_FIELDS}
+    update_entity(conn, entity_id, **old)
+
+
+def trash_unmentioned(conn, profile_id) -> int:
+    ids = [r["entity_id"] for r in entity_frequency(conn, profile_id) if not r["mentions"]]
+    return trash_entities(conn, ids)
+
+
+def set_auto_suggest(conn, entity_ids, on: bool) -> int:
+    for eid in entity_ids:
+        conn.execute("UPDATE entities SET auto_suggest = ? WHERE entity_id = ?", (1 if on else 0, eid))
+        db.log_audit(conn, "entities", eid, "auto_suggest_on" if on else "auto_suggest_off")
+    return len(entity_ids)

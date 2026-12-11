@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased - review safety and data repair (audit of 11 Dec)
+
+- Fix (serious): a review card defaulted to "Link to existing entity" with the first entity in the list already selected, so "Apply" silently linked names to that entity (28 mentions were linked to ইছামতী). The decision now defaults to "Create new entity" unless a matching entity exists, and the entity list starts empty.
+- Fix: "Reject all with this text" now needs a confirmation. A rejection no longer blocks future suggestions; only "Reject and never suggest this word again" does (`suppressed_forms`, manageable in the app).
+- New default review mode "Review by word": one decision per word for all its occurrences, with sample contexts, suffix/word trimming, create/link/reject/never-suggest.
+- New "Decisions & corrections" panel: links made per entity with a warning for forms unlike the entity's names and "Return these to review"; rejected words with restore (including one click for words partly rejected and partly accepted/pending); the never-suggest list.
+- Entity Catalogue: shows only entities mentioned in the chosen documents by default (scope: all / never mentioned), trash all unmentioned entities, per-entity "suggest automatically" switch (new column `entities.auto_suggest`, migrated with backup), wrong-link warning with return-to-review, edit history with restore, rename to a written form only via an explicit step.
+- Engine: clitic forms (মেধাও, সুজাতাই) are no longer proposed as new names when their base is excluded; entities with automatic suggestion off are not dictionary-matched. One-by-one review is paged (20 per page) and uses the active taxonomy profile.
+
+
 ## Unreleased - other entity types, variants, catalogue and relationship management
 
 - Recognition of places, rivers, institutions and events (`modules/bengali_nlp/named_heads.py`): apposition with a head noun (মরালী বিল, তুরাগ নদ), naming clauses (নদীর নাম মরালী), toponymic endings (-পুর, -গঞ্জ, -নগর, -পাড়া, -তলা ...) with locative use, and recurring multi-word institution/event phrases (শ্রীমা মহিলা সমিতি, শিমুলপুর প্রাথমিক বিদ্যালয়). Modifiers that precede many different nouns (ঘন, সবুজ) are rejected; genitive forms are proposed without the suffix. Person/place conflicts are resolved by comparing the two kinds of evidence.

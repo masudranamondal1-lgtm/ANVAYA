@@ -178,10 +178,13 @@ def discover_names(passages, tokenize, norm, known: dict, rejected=frozenset()):
                 conf = min(conf, 0.65)   # one kind of evidence only: keep, but below the default review threshold
             found[stem] = {"score": s, "frames": dict(e.frames), "bare": e.bare, "gen": e.gen,
                            "confidence": round(conf, 3), "fused": dict(e.fused_full)}
-    # forms of an accepted name (মেধাও, গৌতমকে) are readings of it, not separate names
+    # forms of a name (মেধাও, গৌতমকে) are readings of it, not separate names - also when the base
+    # itself was excluded (known, suppressed or rejected), so the base must never resurface as মেধাও
     for stem in list(found):
         for sfx in OCCURRENCE_SUFFIXES:
-            if stem.endswith(sfx) and stem[: -len(sfx)] in found:
+            base = stem[: -len(sfx)]
+            if stem.endswith(sfx) and len(base) >= 2 and (base in found or norm(base) in known or norm(base) in rejected
+                                                         or (base in ev and ev[base].bare >= ev[stem].bare)):
                 del found[stem]
                 break
     return found

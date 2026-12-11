@@ -162,6 +162,7 @@ _ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("latitude", "REAL"), ("longitude", "REAL"),
         ("geometry_type", "TEXT DEFAULT 'Point'"), ("location_status", "TEXT DEFAULT 'Uncertain'"),
         ("deleted_at", "TEXT DEFAULT NULL"), ("geometry_json", "TEXT"), ("coordinate_source", "TEXT"),
+        ("auto_suggest", "INTEGER DEFAULT 1"),
     ],
     "relationships": [
         ("description", "TEXT"), ("evidence_passage_id", "TEXT"), ("doc_id", "TEXT"),
