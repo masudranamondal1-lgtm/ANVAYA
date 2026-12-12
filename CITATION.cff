@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use ANVAYA in your research, please cite it as below."
+type: software
+title: "ANVAYA | অন্বয়: A Tool for Text Encoding"
+abstract: >-
+  ANVAYA is a local-first, Bengali-first Digital Humanities workstation for
+  close reading, entity annotation, relationships with evidence, TEI export,
+  network analysis and deep mapping. Formerly TextEncode.
+authors:
+  - family-names: Mondal
+    given-names: Masud Rana
+    alias: Masud Shaon
+    orcid: "https://orcid.org/0009-0007-9173-0402"
+version: 1.0.0
+date-released: "2026-12-12"
+license: MIT
+repository-code: "https://github.com/masudranamondal1-lgtm/ANVAYA"
+keywords:
+  - digital humanities
+  - Bengali
+  - text encoding
+  - TEI
+  - named entity annotation
+  - deep mapping
+  - spatial humanities
+  - Linked Places
