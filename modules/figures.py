@@ -15,7 +15,7 @@ from pathlib import Path
 FONT_DIR = Path(__file__).resolve().parent.parent / "static" / "fonts"
 FONT = "ANVAYA Chart"
 INK, MUTED, RULE, ACCENT = "#24211C", "#6B6559", "#DDD6C8", "#2F6B55"
-FORMATS = {"png": "image/png", "jpeg": "image/jpeg"}
+FORMATS = {"png": "image/png", "jpeg": "image/jpeg", "svg": "image/svg+xml", "pdf": "application/pdf"}
 KINDS = ("barh", "bar", "stacked_barh", "stacked_bar", "strip")
 _ready = False
 
@@ -102,6 +102,11 @@ def save(fig, fmt: str = "png", dpi: int = 200) -> bytes:
     if fmt not in FORMATS:
         raise ValueError(fmt)
     buf = io.BytesIO()
+    if fmt in ("svg", "pdf"):                     # vector: text as shapes, so Bengali shaping survives in any viewer
+        with plt.rc_context({"svg.fonttype": "path", "pdf.fonttype": 42}):
+            fig.savefig(buf, format=fmt, dpi=dpi, facecolor="white")
+        plt.close(fig)
+        return buf.getvalue()
     fig.savefig(buf, format="png", dpi=dpi, facecolor="white")
     plt.close(fig)
     data = buf.getvalue()
@@ -224,7 +229,9 @@ def _flatten(coords):
 
 def map_image(features: list[dict], *, title: str = "", subtitle: str = "", note: str = "", legend_labels: dict | None = None,
               label_limit: int = 40, context: list[dict] | None = None, path: list | None = None, path_label: str = "",
-              uncertain_label: str = "Location not certain", fmt: str = "png", dpi: int = 200) -> bytes:
+              uncertain_label: str = "Location not certain", fmt: str = "png", dpi: int = 200, rasters: list[dict] | None = None,
+              page: tuple[float, float] | None = None, inset: list[dict] | None = None, graticule: bool = True,
+              legend: bool = True, scale_bar: bool = True, north_arrow: bool = True) -> bytes:
     """features: {name, category, colour, geometry (GeoJSON), mentions}. Lines and areas as drawn shapes, points sized by
     mentions; names for the most mentioned places; degree ticks, a scale bar and a north arrow. No base map tiles."""
     plt = _setup()
@@ -235,19 +242,41 @@ def map_image(features: list[dict], *, title: str = "", subtitle: str = "", note
             xs.append(lon)
             ys.append(lat)
     if not xs:
+        for r in rasters or []:                  # only rasters: fit them
+            w_, s_, e_, n_ = r["bounds"]
+            xs += [w_, e_]
+            ys += [s_, n_]
+    if not xs:
         raise ValueError("no located features")
     pad_x = max((max(xs) - min(xs)) * 0.08, 0.03)
     pad_y = max((max(ys) - min(ys)) * 0.08, 0.03)
     x0, x1, y0, y1 = min(xs) - pad_x, max(xs) + pad_x, min(ys) - pad_y, max(ys) + pad_y
     aspect = 1 / max(math.cos(math.radians((y0 + y1) / 2)), 0.2)
     span_ratio = (y1 - y0) * aspect / max(x1 - x0, 1e-6)
-    if span_ratio > 1:          # taller than wide: fix the height, size the width to the places
+    if page:                     # a fixed paper size: widen the view to fill the frame
+        width, height = page
+        frame = (height - 1.6) / max(width - 0.6, 1)
+        if span_ratio < frame:
+            extra = ((x1 - x0) * frame / aspect - (y1 - y0)) / 2
+            y0, y1 = y0 - extra, y1 + extra
+        else:
+            extra = ((y1 - y0) * aspect / frame - (x1 - x0)) / 2
+            x0, x1 = x0 - extra, x1 + extra
+    elif span_ratio > 1:          # taller than wide: fix the height, size the width to the places
         height = 10.0
         width = min(max(height / span_ratio + 1.6, 6.0), 12.0)
     else:
         width = 10.0
         height = min(max(width * span_ratio + 1.6, 5.0), 12.0)
     fig, ax = plt.subplots(figsize=(width, height))
+    for r in rasters or []:                      # rasters at the bottom, in longitude/latitude
+        try:
+            from PIL import Image
+            img = Image.open(r["png"]).convert("RGBA")
+            w_, s_, e_, n_ = r["bounds"]
+            ax.imshow(img, extent=(w_, e_, s_, n_), alpha=float(r.get("alpha", 0.8)), zorder=0.1, interpolation="nearest", aspect="auto")
+        except (OSError, KeyError, ValueError):
+            continue
     ax.set_facecolor("#FBF9F4")
     top_mentions = max([f.get("mentions") or 0 for f in features] + [1])
     for c in context or []:                      # researcher's layers, beneath the places, unlabelled
@@ -327,13 +356,20 @@ def map_image(features: list[dict], *, title: str = "", subtitle: str = "", note
     target = (x1 - x0) * km_per_deg / 5
     nice = min((1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000), key=lambda n: abs(n - target))
     bx, by = x0 + (x1 - x0) * 0.04, y0 + (y1 - y0) * 0.05
-    ax.plot([bx, bx + nice / km_per_deg], [by, by], color=INK, linewidth=2.5, solid_capstyle="butt", zorder=5)
-    ax.text(bx + nice / (2 * km_per_deg), by + (y1 - y0) * 0.015, f"{nice} km", ha="center", va="bottom", fontsize=8, color=INK, zorder=5)
+    if scale_bar:
+        ax.plot([bx, bx + nice / km_per_deg], [by, by], color=INK, linewidth=2.5, solid_capstyle="butt", zorder=5)
+        ax.text(bx + nice / (2 * km_per_deg), by + (y1 - y0) * 0.015, f"{nice} km", ha="center", va="bottom", fontsize=8, color=INK, zorder=5)
     nx_, ny_ = x1 - (x1 - x0) * 0.05, y1 - (y1 - y0) * 0.14
-    ax.add_patch(FancyArrow(nx_, ny_, 0, (y1 - y0) * 0.07, width=(x1 - x0) * 0.004, head_width=(x1 - x0) * 0.018,
-                            head_length=(y1 - y0) * 0.025, color=INK, length_includes_head=True, zorder=5))
-    ax.text(nx_, ny_ + (y1 - y0) * 0.075, "N", ha="center", va="bottom", fontsize=9, fontweight="semibold", color=INK, zorder=5)
-    if legend_labels:
+    if north_arrow:
+        ax.add_patch(FancyArrow(nx_, ny_, 0, (y1 - y0) * 0.07, width=(x1 - x0) * 0.004, head_width=(x1 - x0) * 0.018,
+                                head_length=(y1 - y0) * 0.025, color=INK, length_includes_head=True, zorder=5))
+        ax.text(nx_, ny_ + (y1 - y0) * 0.075, "N", ha="center", va="bottom", fontsize=9, fontweight="semibold", color=INK, zorder=5)
+    if not graticule:
+        ax.set_xticks([])
+        ax.set_yticks([])
+    if inset:
+        _inset(fig, ax, inset, (x0, x1, y0, y1))
+    if legend_labels and legend:
         from matplotlib.lines import Line2D
         handles = [Line2D([0], [0], marker="o", linestyle="", markersize=7, color=c, label=l) for l, c in legend_labels.items()]
         if path and len(path) >= 2 and path_label:
@@ -343,6 +379,34 @@ def map_image(features: list[dict], *, title: str = "", subtitle: str = "", note
                                   linestyle=(0, (3, 2)), lw=1, label=uncertain_label))
         ax.legend(handles=handles, frameon=True, framealpha=0.85, edgecolor=RULE, fontsize=8.5, loc="lower right")
     return _finish(fig, ax, title, subtitle, note or f"ANVAYA · WGS 84 · {date.today().isoformat()}", fmt, dpi)
+
+
+def _inset(fig, ax, context: list[dict], box) -> None:
+    """A small locator map: the context shapes around a wider area, with the main map's extent as a box."""
+    from matplotlib.patches import Polygon as MplPolygon, Rectangle
+    x0, x1, y0, y1 = box
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    span = max(x1 - x0, y1 - y0) * 6
+    ins = ax.inset_axes([0.015, 0.66, 0.3, 0.32])
+    ins.set_facecolor("#FFFFFF")
+    for c in context:
+        g = c.get("geometry") or {}
+        k = g.get("type")
+        if k in ("Polygon", "MultiPolygon"):
+            for poly in ([g["coordinates"]] if k == "Polygon" else g["coordinates"]):
+                if poly and len(poly[0]) >= 3:
+                    ins.add_patch(MplPolygon([(p[0], p[1]) for p in poly[0]], closed=True, facecolor="#E9E3D6", edgecolor="#9C9282", linewidth=0.4))
+        elif k in ("LineString", "MultiLineString"):
+            for part in ([g["coordinates"]] if k == "LineString" else g["coordinates"]):
+                ins.plot([p[0] for p in part], [p[1] for p in part], color="#7E9CB5", linewidth=0.5)
+    ins.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, fill=False, edgecolor="#B4462E", linewidth=1.2, zorder=5))
+    ins.set_xlim(cx - span / 2, cx + span / 2)
+    ins.set_ylim(cy - span / 2 / max(math.cos(math.radians(cy)), 0.2), cy + span / 2 / max(math.cos(math.radians(cy)), 0.2))
+    ins.set_aspect(1 / max(math.cos(math.radians(cy)), 0.2))
+    ins.set_xticks([])
+    ins.set_yticks([])
+    for sp in ins.spines.values():
+        sp.set_color(RULE)
 
 
 # ------------------------------------------------------------------ networks

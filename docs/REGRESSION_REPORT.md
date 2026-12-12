@@ -1,4 +1,4 @@
-# Regression report — ANVAYA 1.0.0
+# Regression report — ANVAYA 1.0.0 and the spatial stages 7a–7c
 
 Date: 12 December 2026 · branch `anvaya-1.0` · schema version 7
 
@@ -92,3 +92,30 @@ Run against a copy of the research database (read-only), in Chrome:
 - **WHG token** is stored as plain text in `anvaya_settings.json`.
 - **Very large layers:** a layer holds at most 20,000 features, and layers with many thousands of features slow the map.
 - **One user at a time:** the app is meant to run on one computer for one researcher; SQLite is not shared.
+
+## 6. Stages 7a–7c (locations, GIS formats, rasters and views)
+
+Run on 12 December 2026, Linux, Python 3.13, Streamlit 1.67, tifffile 2026.9, imagecodecs 2026.11, pyproj 3.8.
+
+**Automated tests: 542 passed, 0 failed** (new: `test_locations.py` 14, `test_geo_formats.py` 18, `test_rasters_views.py` 15).
+Each installer was applied to a fresh clone of the previous stage (7a on GitHub `main`) and the full suite run there.
+
+Checked in a browser, on a copy of the research database:
+
+- Review locations: namesake candidates numbered on the map, a decision applied from the table (approve as main); the
+  location editor; the Places and shapes table with shape and waiting counts.
+- Layers: a point layer coloured by value; a TIN made from 40 points and drawn with its value colours; download formats.
+- Export: GeoPackage prepared and downloaded; its tables read back.
+- Every export format read back by ANVAYA's own importer, and independently by GDAL (pyogrio, used for this check only):
+  GeoPackage, Shapefile, KML, GPX, GML, TopoJSON, GeoJSON, CSV.
+- Rasters: a compressed UTM (EPSG:32645) GeoTIFF uploaded in the browser, placed at the expected longitude and latitude and
+  drawn on the map; its display image served by the app.
+- Views: 2D, 2.5D (columns), globe and 3D terrain rendered without errors. Satellite, Hybrid and Topographic backgrounds and
+  the terrain tiles were **requested** from Esri, OpenTopoMap and AWS as expected, but the test environment blocks those
+  hosts, so the tiles themselves were not seen; on the researcher's computer they should load.
+- Print layout: preview drawn; an A4 landscape PDF saved (1 page, A4). Bengali in PDF and SVG output checked visually at
+  high resolution (conjuncts and vowel signs shaped).
+- Spatial SQL: an example query run, results on a map; writes and runaway queries refused.
+
+Not checked: the background tiles and terrain heights over a real connection (see above); rasters larger than a few
+megabytes; hyperspectral files with hundreds of bands (handled by reducing the display grid, not tested with a real file).

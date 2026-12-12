@@ -60,6 +60,10 @@ An entity keeps at most one identifier per namespace.
 | `map_layers` | A layer: imported file, fetched context, or the notes layer. A layer with a period is historical; one without is present-day | `layer_id`, `name`, `kind` (`vector`, `notes`, `image`), `source`, `source_detail`, `licence`, `attribution`, `period_start`, `period_end`, `style_json`, `sort_order`, `deleted_at` |
 | `layer_features` | Features of a layer | `feature_id`, `layer_id`, `name`, `geometry_json`, `properties_json`, `entity_id` (link to a place, optional), `valid_from`, `valid_to`, `certainty` |
 
+A raster is a layer of kind `image` with no features: its style holds the coordinate system, size, bands, bounds, display
+style (mode, bands, colour ramp, classes) and legend. The original file and its resampled grids are kept in
+`anvaya_media/rasters/`; the display image the map loads is written to `static/anvaya_rasters/` and re-created when missing.
+
 Notes and testimonies are features of the notes layer; their kind, text, source and image file name sit in
 `properties_json`; images are stored in `anvaya_media/`.
 

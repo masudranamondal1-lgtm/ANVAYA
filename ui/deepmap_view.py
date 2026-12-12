@@ -10,14 +10,17 @@ import pydeck as pdk
 import streamlit as st
 
 from database import db
-from modules import deepmap, figures, layers as layer_store
-from ui import charts, nav, tokens
+from modules import rasters, deepmap, figures, layers as layer_store
+from ui import map_views, charts, nav, tokens
 from utils import i18n
 
 UNCERTAIN = {"Uncertain", "Approximate", "Historical", None, ""}
 PASSAGES_PER_PAGE = 5
 
 
+BASE_LABELS = {"plain": "Plain", "detailed": "Detailed", "quiet": "No labels", "satellite": "Satellite", "hybrid": "Hybrid",
+               "topo": "Topographic", "none": "None"}
+VIEW_LABELS = {"2d": "2D", "oblique": "2.5D", "terrain": "3D terrain", "globe": "Globe"}
 _ROLE_LABELS = {"settlement": "Settlement", "administrative": "Administrative area", "water": "River or water body",
                "landscape": "Forest, wetland or landscape", "route": "Road or route", "site": "Site or building",
                "historical": "Historical extent", "other": "Other"}
@@ -88,7 +91,7 @@ def _controls(rows, scoped_docs):
                   "all_shapes": st.toggle(i18n.tr("Every approved shape of a place"), value=True, key="dm_all_shapes",
                                           help=i18n.tr("Besides its main location, a place's additional shapes (a town's district, a forest beside it) in a lighter tone."))}
         with db.get_connection() as conn:
-            user_layers = [l for l in layer_store.list_layers(conn) if l["kind"] == "vector"]
+            user_layers = [l for l in layer_store.list_layers(conn) if l["kind"] in ("vector", "image")]
         default = [l["layer_id"] for l in user_layers if l["style"].get("visible", True)]
         names = {l["layer_id"]: l for l in user_layers}
         known = st.session_state.get("dm_known_layers")
@@ -101,6 +104,7 @@ def _controls(rows, scoped_docs):
                                 format_func=lambda k: _layer_label(names[k]), placeholder=t("dm.my_layers.none")) if names else []
         if not names:
             st.caption(t("dm.my_layers.empty"))
+    extras["columns"] = st.session_state.get("sp_view", "2d") == "oblique"
     shown = [r for r in rows if r["category_name"] in (chosen or cats)]
     return show, shown, cats, doc_id, seq_range, extras, [names[k] for k in picked]
 
@@ -122,7 +126,7 @@ def build(rows, theme_name, show, extras, user_layers, doc_ids, doc_id, seq_rang
             counts = deepmap.place_mentions(conn, [doc_id], place_ids, seq_range)
             rows = [dict(r, mentions=counts.get(r["entity_id"], 0)) for r in rows]
             rows = [r for r in rows if r["mentions"]]
-        user = [(l, layer_store.feature_collection(conn, l["layer_id"])) for l in user_layers]
+        user = [(l, layer_store.feature_collection(conn, l["layer_id"])) for l in user_layers if l["kind"] == "vector"]
         notes_id = None
         if extras["notes"]:
             nl = [l for l in layer_store.list_layers(conn) if l["kind"] == "notes"]
@@ -134,6 +138,13 @@ def build(rows, theme_name, show, extras, user_layers, doc_ids, doc_id, seq_rang
     top = max([r["mentions"] for r in rows] + [1])
     out, points, lines, areas = [], [], [], []
 
+    for l in user_layers:                          # rasters at the bottom, under everything else
+        if l["kind"] == "image":
+            meta = l["style"].get("raster") or {}
+            with db.get_connection() as conn:
+                url = rasters.display_url(conn, l)
+            if url and meta.get("bounds_web"):
+                out.append(map_views.bitmap(l["layer_id"], url, meta["bounds_web"], l["style"].get("opacity", 0.75)))
     for l, fc in user:
         if not fc["features"]:
             continue
@@ -230,7 +241,9 @@ def build(rows, theme_name, show, extras, user_layers, doc_ids, doc_id, seq_rang
             out.append(pdk.Layer("ScatterplotLayer", id="uncertain", data=halo, get_position=["lon", "lat"], filled=False, stroked=True,
                                  get_line_color=_rgb(c["muted"], 200), line_width_min_pixels=1.5, get_radius="radius",
                                  radius_min_pixels=9, radius_max_pixels=30, pickable=False))
-    if points:
+    if points and extras.get("columns"):
+        out.append(map_views.columns(points, top))
+    elif points:
         out.append(pdk.Layer("ScatterplotLayer", id="points", data=points, get_position=["lon", "lat"], get_fill_color="color",
                              get_radius="radius", radius_min_pixels=4, radius_max_pixels=18, stroked=True, get_line_color=[255, 255, 255],
                              line_width_min_pixels=1, pickable=True, auto_highlight=True))
@@ -242,7 +255,7 @@ def build(rows, theme_name, show, extras, user_layers, doc_ids, doc_id, seq_rang
                              get_line_color=_rgb(c["text"]), line_width_min_pixels=1.5, stroked=True, get_radius=80,
                              radius_min_pixels=6, radius_max_pixels=9, pickable=True, auto_highlight=True))
     return {"layers": out, "rows": rows, "points": points, "lines": lines, "areas": areas, "steps": steps, "pairs": pairs,
-            "user": user, "notes": notes, "located": located}
+            "user": user, "notes": notes, "located": located, "user_layers": user_layers}
 
 
 def view_state(points, lines, areas, focus=None):
@@ -310,6 +323,11 @@ def _entity_panel(row, doc_ids, doc_id, seq_range):
     if row.get("latitude") is not None:
         st.caption(t("ent.panel.coords", lat=round(row["latitude"], 4), lon=round(row["longitude"], 4), src=row["coordinate_source"] or "—")
                    + " · " + t("dm.certainty." + (row.get("location_status") or "Uncertain")))
+    if row.get("latitude") is not None:
+        with st.popover(i18n.tr("Street-level view"), icon=":material/streetview:"):
+            st.caption(i18n.tr("Opens in your browser and sends this point's coordinates to that service."))
+            for label, url in map_views.street_links(row["latitude"], row["longitude"]).items():
+                st.link_button(label, url, width="stretch")
     notes = [r for r in records if r["kind"] == "notes"]
     others = [r for r in records if r["kind"] != "notes"]
     tabs = st.tabs([t("dm.tab.passages"), t("dm.tab.notes", count=i18n.num(len(notes))), t("dm.tab.records", count=i18n.num(len(others)))])
@@ -474,7 +492,8 @@ def _pair_panel(ids, rows, doc_ids):
 
 # ------------------------------------------------------------------ map image
 
-def map_image(built, show, extras, title_suffix, fmt):
+def map_image(built, show, extras, title_suffix, fmt, *, title: str | None = None, subtitle: str | None = None, credits: str = "",
+              dpi: int = 200, **opts):
     t = i18n.t
     feats, legend = [], {}
     for r in built["rows"]:
@@ -493,17 +512,30 @@ def map_image(built, show, extras, title_suffix, fmt):
     context = []
     for l, fc in built["user"]:
         legend[l["name"]] = l["style"].get("colour", "#5B5F8C")
-        context += [{"geometry": f["geometry"], "colour": l["style"].get("colour", "#5B5F8C"),
-                     "alpha": float(l["style"].get("opacity", 0.55))} for f in fc["features"]]
+        by = l["style"].get("colour_by")
+        ranged = layer_store.colour_by(fc, by) if by else None
+        for f in fc["features"]:
+            colour = l["style"].get("colour", "#5B5F8C")
+            if ranged and f["properties"].get("_fill"):
+                colour = "#{:02X}{:02X}{:02X}".format(*f["properties"]["_fill"][:3])
+            context.append({"geometry": f["geometry"], "colour": colour, "alpha": float(l["style"].get("opacity", 0.55))})
     path = [[s["lon"], s["lat"]] for s in built["steps"]]
-    attrib = layer_store.attributions([l for l, _ in built["user"]])
-    note = " · ".join(["ANVAYA", "WGS 84"] + attrib)
-    if not feats and not context:
+    images = []
+    with db.get_connection() as conn:
+        for l in built.get("user_layers", []):
+            meta = l["style"].get("raster") or {}
+            png = rasters.print_image(conn, l["layer_id"]) if l["kind"] == "image" else None
+            if png and meta.get("bounds_geo"):
+                images.append({"png": png, "bounds": meta["bounds_geo"], "alpha": l["style"].get("opacity", 0.75)})
+                legend[l["name"]] = "#A8743A"
+    attrib = layer_store.attributions([l for l, _ in built["user"]] + [l for l in built.get("user_layers", []) if l["kind"] == "image"])
+    note = " · ".join(["ANVAYA", "WGS 84"] + ([credits] if credits else []) + attrib)
+    if not feats and not context and not images:
         raise ValueError("nothing to draw")
-    return figures.map_image(feats, title=t("spatial.image.title") + title_suffix,
-                             subtitle=t("spatial.image.sub", count=i18n.num(len(feats))), legend_labels=legend,
-                             context=context, path=path, path_label=t("dm.path") if path else "", uncertain_label=t("dm.uncertain"),
-                             note=note, fmt=fmt)
+    return figures.map_image(feats, title=(t("spatial.image.title") + title_suffix) if title is None else title,
+                             subtitle=t("spatial.image.sub", count=i18n.num(len(feats))) if subtitle is None else subtitle,
+                             legend_labels=legend, context=context, path=path, path_label=t("dm.path") if path else "",
+                             uncertain_label=t("dm.uncertain"), note=note, fmt=fmt, dpi=dpi, rasters=images, **opts)
 
 
 # ------------------------------------------------------------------ the tab
@@ -528,21 +560,33 @@ def render_map(rows, scoped_docs, theme_name):
             st.info(t("spatial.nothing_drawn"))
         else:
             dark = tokens.tokens(theme_name)["base"] == "dark"
-            styles = {"plain": pdk.map_styles.CARTO_DARK if dark else pdk.map_styles.CARTO_LIGHT,
-                      "detailed": pdk.map_styles.CARTO_ROAD,
-                      "quiet": pdk.map_styles.CARTO_DARK_NO_LABELS if dark else pdk.map_styles.CARTO_LIGHT_NO_LABELS, "none": None}
-            deck = pdk.Deck(layers=built["layers"], initial_view_state=view_state(built["points"], built["lines"], built["areas"], focus),
-                            map_style=styles[st.session_state.get("sp_base", "plain")],
-                            tooltip={"html": "<b>{name}</b><br/>{category}<br/>{detail}",
-                                     "style": {"fontFamily": "Noto Serif Bengali, Inter, sans-serif"}})
+            deck = map_views.deck(built["layers"], view_state(built["points"], built["lines"], built["areas"], focus),
+                                  base=st.session_state.get("sp_base", "plain"), view=st.session_state.get("sp_view", "2d"), dark=dark,
+                                  exaggeration=float(st.session_state.get("sp_exag", 5)),
+                                  tooltip={"html": "<b>{name}</b><br/>{category}<br/>{detail}",
+                                           "style": {"fontFamily": "Noto Serif Bengali, Inter, sans-serif"}})
             event = st.pydeck_chart(deck, height=580, on_select="rerun", selection_mode="single-object", key="sp_deck")
             pick = read_pick(event)
             if pick and pick != st.session_state.get("sp_pick"):
                 st.session_state["sp_pick"] = pick
                 if pick["type"] == "entity":
                     st.session_state["sp_selected"] = pick["id"]
-        st.segmented_control(t("spatial.base"), ["plain", "detailed", "quiet", "none"], key="sp_base", default="plain",
-                             format_func=lambda k: t(f"spatial.base.{k}"), required=True)
+        st.segmented_control(t("spatial.base"), list(map_views.BASES), key="sp_base", default="plain",
+                             format_func=lambda k: i18n.tr(BASE_LABELS[k]), required=True)
+        st.segmented_control(i18n.tr("View"), list(map_views.VIEWS), key="sp_view", default="2d",
+                             format_func=lambda k: i18n.tr(VIEW_LABELS[k]), required=True)
+        view = st.session_state.get("sp_view", "2d")
+        if view == "terrain":
+            st.slider(i18n.tr("Height exaggeration"), 1, 30, 5, key="sp_exag",
+                      help=i18n.tr("The delta is nearly flat: raising heights makes river terraces, levees and hills visible."))
+        if view == "globe":
+            st.caption(i18n.tr("The globe shows your places and layers on a graticule; add Natural Earth countries in Layers for land outlines."))
+        base = st.session_state.get("sp_base", "plain")
+        used = [base] if base != "none" and view in ("2d", "oblique") else []
+        if view == "terrain":
+            used = [base if base in ("satellite", "hybrid", "topo") else "plain", "terrain"]
+        if used:
+            st.caption(i18n.tr("Background: {credits}", credits=" · ".join(dict.fromkeys(map_views.ATTRIBUTION[u] for u in used))))
         st.caption(t("dm.legend"))
         attrib = layer_store.attributions(user_layers)
         if attrib:
@@ -567,8 +611,8 @@ def render_map(rows, scoped_docs, theme_name):
                 st.markdown(f"<div class='anv-muted' style='padding:.6rem 0'>{html.escape(t('dm.pick'))}</div>", unsafe_allow_html=True)
         legend = "".join(f"<div><span class='anv-dot' style='background:{tokens.category_colour(c, theme_name)}'></span> "
                          f"{html.escape(i18n.category(c))}</div>" for c in cats)
-        legend += "".join(f"<div><span class='anv-dot' style='background:{l['style'].get('colour')}'></span> {html.escape(_layer_label(l))}</div>"
-                          for l in user_layers)
+        legend += "".join(f"<div><span class='anv-dot' style='background:{l['style'].get('colour') if l['kind'] != 'image' else 'linear-gradient(90deg,#F2E8C9,#6B4423)'}'></span> "
+                          f"{html.escape(_layer_label(l))}</div>" for l in user_layers)
         st.markdown(f"<div class='anv-meta' style='margin-top:1rem;line-height:1.9'>{legend}</div>", unsafe_allow_html=True)
 
     if built["steps"]:
@@ -577,4 +621,5 @@ def render_map(rows, scoped_docs, theme_name):
             st.markdown(" → ".join(f"{html.escape(names.get(s['entity_id'], '?'))}<sub>{i18n.num(s['sequence'])}</sub>"
                                    for s in built["steps"]), unsafe_allow_html=True)
             st.caption(t("dm.route.note"))
+    built["show"], built["extras"], built["doc_id"] = show, extras, doc_id
     return built

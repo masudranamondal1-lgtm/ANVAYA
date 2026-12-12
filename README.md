@@ -49,6 +49,12 @@ Version 1.0.0 · designed and built by Masud Shaon · formerly *TextEncode*
   records whether it is historical (with its period) or present-day, its source, licence and attribution. Link layer
   features to your places by hand or from exact name matches.
 - **Notes and testimonies** pinned to places: notes, oral testimony, archival sources, field visits, images.
+- **Approving locations:** everything found online or in a file waits as a candidate; namesakes are compared on a map by
+  their distance from the text's other places; a place can keep several shapes with roles (a town and its district).
+- **Rasters:** GeoTIFFs (any EPSG system; single-band, multi-band, multispectral; continuous or thematic), images with world
+  files, and scanned maps placed by their corners — as colour ramps with hill-shading, named classes, band composites or the NDVI.
+- **Views:** 2D, 2.5D, 3D terrain and globe, over Plain, Satellite, Hybrid or Topographic backgrounds; street-level links;
+  a print layout (PDF, SVG, PNG, JPEG); and read-only Spatial SQL with geometry functions.
 - **Gazetteers:** match places with World Historical Gazetteer (with your token) and Wikidata; add the GeoNames,
   OpenStreetMap, Who's On First and Getty TGN identifiers Wikidata lists.
 
@@ -91,16 +97,17 @@ repository, back up the database, apply the change on a new branch, install miss
 ### Requirements
 
 Streamlit 1.50+ (tested with 1.67), pandas, lxml, networkx, markdown-it-py, python-docx, pypdf, regex, streamlit-agraph,
-requests, matplotlib 3.11+ (images; Bengali shaping), pyshp (Shapefile import). Development: pytest.
+requests, matplotlib 3.11+ (images; Bengali shaping), pyshp (Shapefiles), tifffile, imagecodecs and pyproj (rasters and
+coordinate systems). Development: pytest.
 
 ## Files
 
 | Where | What |
 |---|---|
-| `textencode.db` | The SQLite database (schema version 7) |
+| `textencode.db` | The SQLite database (schema version 8) |
 | `anvaya_settings.json` | Language, theme, reading settings, WHG token (plain text) |
 | `anvaya_wikidata_cache.json`, `anvaya_spatial_kinds.json` | Look-up cache; your choice of point, line or area per place |
-| `anvaya_media/` | Images attached to notes |
+| `anvaya_media/` | Images attached to notes; raster files and their resampled grids (`rasters/`) |
 | `textencode.backup-*.db` | Backups made before upgrades and permanent deletions |
 
 All of these sit beside the database and are ignored by git.

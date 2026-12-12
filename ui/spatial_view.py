@@ -11,7 +11,7 @@ import streamlit as st
 from database import db
 from modules import locations, spatial
 from modules import figures
-from ui import charts, components, deepmap_view, gazetteer_view, layers_view, locations_view, tokens
+from ui import charts, components, deepmap_view, gazetteer_view, layers_view, layout_view, locations_view, sql_view, tokens
 from utils import i18n
 
 
@@ -85,9 +85,9 @@ def render(scoped_docs: list, profile_id: int) -> None:
                            {"label": t("spatial.m.missing"), "value": sum(not (r["has_point"] or r["has_shape"]) for r in rows)}], per_row=4)
     waiting = sum(r["pending"] for r in rows)
     review_label = t("spatial.tab.review") + (f" ({i18n.num(waiting)})" if waiting else "")
-    map_tab, data_tab, review_tab, layers_tab, gaz_tab = st.tabs([t("spatial.tab.map"), t("spatial.tab.places"), review_label,
-                                                                  t("spatial.tab.layers"), t("spatial.tab.gazetteers")],
-                                                                 key="sp_tabs", on_change="rerun")
+    map_tab, data_tab, review_tab, layers_tab, gaz_tab, layout_tab, sql_tab = st.tabs(
+        [t("spatial.tab.map"), t("spatial.tab.places"), review_label, t("spatial.tab.layers"), t("spatial.tab.gazetteers"),
+         i18n.tr("Print layout"), i18n.tr("Spatial SQL")], key="sp_tabs", on_change="rerun")
     with map_tab:
         built = deepmap_view.render_map(rows, scoped_docs, theme_name)
         shown = built["rows"]
@@ -104,6 +104,12 @@ def render(scoped_docs: list, profile_id: int) -> None:
 
     with review_tab:
         locations_view.render_review(rows)
+
+    with layout_tab:
+        layout_view.render(built)
+
+    with sql_tab:
+        sql_view.render()
 
     with layers_tab:
         layers_view.render(rows)

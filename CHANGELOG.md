@@ -1,5 +1,14 @@
 # Changelog
 
+## Stage 7c — Rasters and map views (anvaya-rasters-views)
+
+- Rasters (Spatial Analysis → Layers → Add a raster or a scanned map): GeoTIFFs in any EPSG coordinate system (UTM and others are re-projected), single-band or multi-band, continuous or thematic, multispectral and hyperspectral; a zip with an image and its world file (.pgw, .jgw, .tfw, with an optional .prj); or a scanned map (PNG, JPEG, TIFF) placed by the longitude and latitude of its edges. Read locally with tifffile, imagecodecs and pyproj (new requirements); the original file is kept in `anvaya_media/rasters`. Shown as: continuous values with a colour ramp and optional hill-shading; classes with editable names and colours; a colour composite of any three bands; or a normalised-difference index of two bands (the NDVI with near-infrared and red). No-data values are transparent. Each raster records its period, licence and attribution like other layers, is drawn under the vector layers on the map and in printed maps, and can be downloaded as the original file. Limits: 600 MB decoded; display grids of at most 1,600 pixels a side.
+- Map views: 2D; 2.5D (tilted, places raised as columns by their mentions); 3D terrain (AWS Terrain Tiles, with a height exaggeration slider, draped with the chosen background); and a globe. Backgrounds: Plain, Detailed and No labels (CARTO), Satellite and Hybrid (Esri World Imagery, with Esri's boundaries and places labels), Topographic (OpenTopoMap), or None. The background's attribution is shown under the map. Each loads only when chosen.
+- Street-level view: a place's panel opens Google Street View, Mapillary or OpenStreetMap at its point in the browser.
+- Print layout (new tab): the map as a page — title, subtitle, credits line, A4, A3, Letter or 16:9, landscape or portrait, legend, scale bar, north arrow, degree ticks and a locator inset from your layers — previewed, then saved as PDF or SVG (vector, Bengali shaped correctly) or PNG/JPEG at 150–300 dpi. Layers coloured by value keep their colours in print.
+- Spatial SQL (new tab): read-only SQL on the database with geometry functions (ST_GeometryType, ST_X, ST_Y, ST_AsText, ST_NumPoints, ST_Length_km, ST_Area_km2, ST_Contains, ST_Distance_km, ST_DWithin_km, ST_InBBox), example queries, results as a table, on a map when they have coordinates, and as CSV. Queries are stopped after 8 seconds and show at most 5,000 rows.
+- Tests: `tests/test_rasters_views.py`.
+
 ## Stage 7b — Every vector type and the GIS export formats (anvaya-gis-formats)
 
 - Reading: heights (Z) are now kept from WKT, WKB/GeoPackage, KML altitude, GPX elevation and Shapefile Z types; M values (which GeoJSON cannot hold) are kept as the property `m_values`; TIN, Triangle and PolyhedralSurface (WKT and WKB) are read as a MultiPolygon of their faces marked `surface`. EWKT with SRID=4326 is accepted. A zipped Shapefile may now hold several .shp files (points, lines and areas); all are read.

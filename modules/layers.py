@@ -113,9 +113,12 @@ def restore_layer(conn, layer_id: int) -> None:
 
 def delete_layer_permanently(conn, layer_id: int) -> int:
     """Only for a layer already in Trash. Returns the number of features removed."""
-    row = conn.execute("SELECT name, deleted_at FROM map_layers WHERE layer_id = ?", (layer_id,)).fetchone()
+    row = conn.execute("SELECT name, kind, deleted_at FROM map_layers WHERE layer_id = ?", (layer_id,)).fetchone()
     if row is None or row["deleted_at"] is None:
         raise ValueError("Only a layer in Trash can be deleted permanently.")
+    if row["kind"] == "image":                   # a raster's original file and its display images go with it
+        from modules import rasters
+        rasters.delete_files(conn, layer_id)
     n = conn.execute("SELECT COUNT(*) FROM layer_features WHERE layer_id = ?", (layer_id,)).fetchone()[0]
     conn.execute("DELETE FROM layer_features WHERE layer_id = ?", (layer_id,))
     conn.execute("DELETE FROM map_layers WHERE layer_id = ?", (layer_id,))

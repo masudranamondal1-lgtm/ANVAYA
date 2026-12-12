@@ -82,6 +82,16 @@ the links.
   lists (GeoNames, OpenStreetMap, Who's On First, Getty TGN). Fetch context layers from OpenStreetMap, geoBoundaries or
   Natural Earth for the area round your places.
 
+- **Rasters** (Layers → Add a raster or a scanned map) — a GeoTIFF (elevation, land cover, satellite or multispectral
+  bands), an image with its world file in a zip, or a scanned map placed by its edges. Show it as values with a colour ramp
+  (and hill-shading), as named classes, as a three-band colour composite, or as an index of two bands such as the NDVI.
+- **Views and backgrounds** — under the map: Plain, Detailed, No labels, Satellite, Hybrid, Topographic or None; 2D, 2.5D
+  (places raised by mentions), 3D terrain (with height exaggeration) or Globe. A place's panel has **Street-level view**.
+- **Print layout** — title, subtitle, credits, paper size and orientation, legend, scale bar, north arrow, degree ticks and a
+  locator inset; preview, then save as PDF, SVG, PNG or JPEG.
+- **Spatial SQL** — read-only queries with geometry functions (distance, area, length, point in area), with examples; results
+  as a table, on a map and as CSV.
+
 Every chart, the map and the network have **PNG** and **JPEG** buttons for a print-ready image.
 
 ## 6. Export

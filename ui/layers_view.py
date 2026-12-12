@@ -11,6 +11,7 @@ import streamlit as st
 
 from database import db
 from modules import geo_export, geo_import, layers as layer_store
+from ui import raster_view
 from utils import i18n
 
 PALETTE = ["#5B5F8C", "#3F6C86", "#8C4A6B", "#5E7F3A", "#8A6B12", "#A0522D", "#3E7A72", "#6E6A5E"]
@@ -108,14 +109,18 @@ def _layer_card(l, places):
     lid = l["layer_id"]
     period = " – ".join(x for x in (l.get("period_start"), l.get("period_end")) if x)
     badge = t("ly.time.historical") + f" ({period})" if period else (t("dm.note.tip") if l["kind"] == "notes" else t("ly.time.present"))
-    with st.expander(f"{l['name']} · {badge} · {t('ly.count', count=i18n.num(l['features']), linked=i18n.num(l['linked']))}"):
+    count = i18n.tr("raster") if l["kind"] == "image" else t('ly.count', count=i18n.num(l['features']), linked=i18n.num(l['linked']))
+    with st.expander(f"{l['name']} · {badge} · {count}"):
         if not l.get("licence") and l["kind"] != "notes":
             st.warning(t("ly.no_licence"))
         st.caption(" · ".join(x for x in (l.get("source_detail"), l.get("licence"), l.get("attribution")) if x) or "—")
         s1, s2, s3, s4, s5 = st.columns([1, 1, 2, 1, 1], vertical_alignment="bottom")
         visible = s1.toggle(t("ly.visible"), value=bool(l["style"].get("visible", True)), key=f"ly_vis_{lid}")
-        colour = s2.color_picker(t("ly.colour"), l["style"].get("colour", PALETTE[0]), key=f"ly_col_{lid}")
-        opacity = s3.slider(t("ly.opacity"), 0.1, 1.0, float(l["style"].get("opacity", 0.55)), 0.05, key=f"ly_op_{lid}")
+        if l["kind"] == "image":                 # colour and opacity of a raster are set in its own panel below
+            colour, opacity = l["style"].get("colour"), float(l["style"].get("opacity", 0.55))
+        else:
+            colour = s2.color_picker(t("ly.colour"), l["style"].get("colour", PALETTE[0]), key=f"ly_col_{lid}")
+            opacity = s3.slider(t("ly.opacity"), 0.1, 1.0, float(l["style"].get("opacity", 0.55)), 0.05, key=f"ly_op_{lid}")
         if (visible, colour, round(opacity, 2)) != (l["style"].get("visible", True), l["style"].get("colour"),
                                                     round(float(l["style"].get("opacity", 0.55)), 2)):
             with db.get_connection() as conn:
@@ -130,8 +135,12 @@ def _layer_card(l, places):
                 layer_store.move_layer(conn, lid, 1)
             st.rerun()
 
-        with db.get_connection() as conn:
-            feats = layer_store.features(conn, lid)
+        if l["kind"] == "image":
+            raster_view.style_panel(l)
+            feats = []
+        else:
+            with db.get_connection() as conn:
+                feats = layer_store.features(conn, lid)
         fields = layer_store.numeric_fields(feats)
         if fields:
             v1, v2 = st.columns([2, 3], vertical_alignment="bottom")
@@ -154,7 +163,7 @@ def _layer_card(l, places):
                         st.rerun()
                     except ValueError as exc:
                         st.error(str(exc))
-        if l["kind"] != "notes":
+        if l["kind"] == "vector":
             _link_table(lid, feats, places)
             linked = sum(1 for f in feats if f["entity_id"])
             if linked and st.button(i18n.tr("Offer linked features as locations ({count})", count=linked), key=f"ly_offer_{lid}",
@@ -178,6 +187,20 @@ def _layer_card(l, places):
                                                  attribution=attribution, description=description)
                     st.rerun()
         d0, d1, d2 = st.columns([2, 1, 1], vertical_alignment="bottom")
+        if l["kind"] == "image":
+            from modules import rasters
+            meta = l["style"].get("raster") or {}
+            with db.get_connection() as conn:
+                original = rasters.media_dir(conn) / meta.get("file", "")
+            if meta.get("file") and original.exists():
+                d1.download_button(t("ly.download"), data=original.read_bytes, file_name=original.name.split("_", 1)[-1],
+                                   key=f"ly_dl_{lid}", width="stretch", on_click="ignore")
+            if d2.button(t("ly.trash"), key=f"ly_trash_{lid}", width="stretch", icon=":material/delete:"):
+                with db.get_connection() as conn:
+                    layer_store.trash_layer(conn, lid)
+                st.session_state["spatial_flash"] = t("ly.trashed", name=l["name"])
+                st.rerun()
+            return
         fmt = d0.selectbox(i18n.tr("Format"), list(geo_export.FORMATS), key=f"ly_fmt_{lid}", format_func=lambda k: geo_export.FORMATS[k][0])
 
         def _make(lid=lid, fmt=fmt, name=l["name"]):
@@ -256,6 +279,8 @@ def render(place_rows: list[dict]) -> None:
     from ui import gazetteer_view
     gazetteer_view.online_sources(place_rows)
     _import_form()
+    st.divider()
+    raster_view.import_form()
     st.caption(t("dm.boundary.caution"))
 
 

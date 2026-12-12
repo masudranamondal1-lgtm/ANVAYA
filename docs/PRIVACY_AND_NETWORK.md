@@ -11,10 +11,14 @@ Streamlit's usage statistics are switched off (`gatherUsageStats = false`), and 
 
 | When | To | What is sent |
 |---|---|---|
-| The Map tab in Spatial Analysis is open and the base map is *Plain*, *Detailed* or *No labels* | CARTO basemap servers (via the browser) | Requests for the map images of the area on screen, which reveal that area and your IP address |
+| The Map tab is open with a background chosen | CARTO (Plain, Detailed, No labels), Esri World Imagery (Satellite, Hybrid, and the 3D terrain texture), OpenTopoMap (Topographic), AWS Terrain Tiles (3D terrain), via the browser | Requests for the map images of the area on screen, which reveal that area and your IP address |
 
-Choose **Base map → None** to load nothing. Without internet the background stays blank; your places, layers and notes are
-drawn locally either way. Map images you save (PNG, JPEG) never use the online base map.
+Choose **Base map → None** in the 2D or 2.5D view to load nothing; the globe loads nothing. Without internet the background
+stays blank; your places, layers, rasters and notes are drawn locally either way. Map images and printed pages never use an
+online background.
+
+**Street-level view** buttons open Google Street View, Mapillary or OpenStreetMap in your browser at the place's point: only
+then is that point's latitude and longitude sent, to the service you chose.
 
 ## Requests you start
 
@@ -29,7 +33,8 @@ drawn locally either way. Map images you save (PNG, JPEG) never use the online b
 | Fetch from geoBoundaries | `www.geoboundaries.org`, then GitHub | A country code and level | A new layer, clipped to your area, with its licence |
 | Fetch from Natural Earth | `raw.githubusercontent.com` | The name of the layer file | A new layer, clipped to your area |
 
-No request sends a passage, an annotation, a note or a document title.
+No request sends a passage, an annotation, a note or a document title. Rasters, scanned maps and Spatial SQL work entirely
+on this computer.
 
 ## What is stored as plain text
 

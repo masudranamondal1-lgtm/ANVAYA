@@ -35,3 +35,6 @@ anvaya_settings.json
 anvaya_wikidata_cache.json
 anvaya_spatial_kinds.json
 anvaya_media/
+
+# Display images of raster layers (re-created from anvaya_media)
+static/anvaya_rasters/

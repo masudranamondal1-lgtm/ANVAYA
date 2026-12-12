@@ -10,3 +10,6 @@ streamlit-agraph>=0.0.45
 requests>=2.31
 matplotlib>=3.11
 pyshp>=2.3
+tifffile>=2024.1
+imagecodecs>=2024.1
+pyproj>=3.6
