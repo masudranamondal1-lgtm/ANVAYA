@@ -1,5 +1,7 @@
 # ANVAYA | অন্বয়
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25113234.svg)](https://doi.org/10.5281/zenodo.25113234)
+
 **A Tool for Text Encoding · টেক্সট এনকোডিংয়ের যন্ত্র**
 
 ANVAYA is a local-first, Bengali-first Digital Humanities workstation for reading texts closely and turning what they name —
