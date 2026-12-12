@@ -1,6 +1,7 @@
 cff-version: 1.2.0
 message: "If you use ANVAYA in your research, please cite it as below."
 type: software
+doi: "10.5281/zenodo.25113234"
 title: "ANVAYA | অন্বয়: A Tool for Text Encoding"
 abstract: >-
   ANVAYA is a local-first, Bengali-first Digital Humanities workstation for
