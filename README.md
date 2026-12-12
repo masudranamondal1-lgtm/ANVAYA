@@ -138,6 +138,7 @@ recorded responses (no test uses the network). See [docs/REGRESSION_REPORT.md](d
   Gazetteer (per source; shown with each record), Wikidata (CC0), GeoNames (CC BY 4.0).
 - Map images published in India: international boundary datasets may differ from the official Survey of India boundary;
   import the Survey of India boundary as a layer for such maps.
+- Code co-written with Claude (Anthropic) and DeepSeek, under the direction of Masud Shaon.
 
 ## Documentation
 
