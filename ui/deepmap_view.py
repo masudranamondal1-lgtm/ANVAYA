@@ -18,6 +18,11 @@ UNCERTAIN = {"Uncertain", "Approximate", "Historical", None, ""}
 PASSAGES_PER_PAGE = 5
 
 
+_ROLE_LABELS = {"settlement": "Settlement", "administrative": "Administrative area", "water": "River or water body",
+               "landscape": "Forest, wetland or landscape", "route": "Road or route", "site": "Site or building",
+               "historical": "Historical extent", "other": "Other"}
+
+
 def _rgb(hex_colour: str, alpha: int = 255) -> list[int]:
     h = (hex_colour or "#777777").lstrip("#")
     return [int(h[i:i + 2], 16) for i in (0, 2, 4)] + [alpha]
@@ -79,7 +84,9 @@ def _controls(rows, scoped_docs):
                   "arcs": st.toggle(t("dm.arcs"), value=False, key="dm_arcs", help=t("dm.arcs.help")),
                   "heat": st.toggle(t("dm.heat"), value=False, key="dm_heat", help=t("dm.heat.help")),
                   "uncertain": st.toggle(t("dm.uncertain"), value=True, key="dm_uncertain", help=t("dm.uncertain.help")),
-                  "notes": st.toggle(t("dm.notes"), value=True, key="dm_notes")}
+                  "notes": st.toggle(t("dm.notes"), value=True, key="dm_notes"),
+                  "all_shapes": st.toggle(i18n.tr("Every approved shape of a place"), value=True, key="dm_all_shapes",
+                                          help=i18n.tr("Besides its main location, a place's additional shapes (a town's district, a forest beside it) in a lighter tone."))}
         with db.get_connection() as conn:
             user_layers = [l for l in layer_store.list_layers(conn) if l["kind"] == "vector"]
         default = [l["layer_id"] for l in user_layers if l["style"].get("visible", True)]
@@ -158,6 +165,32 @@ def build(rows, theme_name, show, extras, user_layers, doc_ids, doc_id, seq_rang
         if r.get("latitude") is not None and show["points"] and not (geom and r["kind"] != "Point"):
             points.append({**info, "lon": r["longitude"], "lat": r["latitude"], "color": _rgb(colour), "mentions": r["mentions"],
                            "radius": 120 + 900 * (r["mentions"] / top) ** 0.5, "status": r.get("location_status") or ""})
+    extra_pts, extra_lines, extra_areas = [], [], []
+    if extras.get("all_shapes"):
+        for r in rows:
+            colour = tokens.category_colour(r["category_name"], theme_name)
+            for g in r.get("extra") or []:
+                info = {"name": r["canonical_name"], "category": i18n.category(r["category_name"]), "entity_id": r["entity_id"],
+                        "detail": i18n.tr("Additional shape: {role}", role=i18n.tr(_ROLE_LABELS.get(g["role"], "Other")))}
+                geom = g["geometry"]
+                if geom["type"] in ("LineString", "MultiLineString") and show["lines"]:
+                    for p in ([geom["coordinates"]] if geom["type"] == "LineString" else geom["coordinates"]):
+                        extra_lines.append({**info, "path": p, "color": _rgb(colour, 120)})
+                elif geom["type"] in ("Polygon", "MultiPolygon") and show["areas"]:
+                    for p in ([geom["coordinates"]] if geom["type"] == "Polygon" else geom["coordinates"]):
+                        extra_areas.append({**info, "polygon": p, "fill": _rgb(colour, 28), "line": _rgb(colour, 120)})
+                elif geom["type"] in ("Point", "MultiPoint") and show["points"]:
+                    for p in ([geom["coordinates"]] if geom["type"] == "Point" else geom["coordinates"]):
+                        extra_pts.append({**info, "lon": p[0], "lat": p[1], "color": _rgb(colour, 120)})
+    if extra_areas:
+        out.append(pdk.Layer("PolygonLayer", id="extra_areas", data=extra_areas, get_polygon="polygon", get_fill_color="fill",
+                             get_line_color="line", line_width_min_pixels=1, pickable=True, auto_highlight=True))
+    if extra_lines:
+        out.append(pdk.Layer("PathLayer", id="extra_lines", data=extra_lines, get_path="path", get_color="color", width_min_pixels=2,
+                             pickable=True, auto_highlight=True))
+    if extra_pts:
+        out.append(pdk.Layer("ScatterplotLayer", id="extra_points", data=extra_pts, get_position=["lon", "lat"], get_fill_color="color",
+                             get_radius=90, radius_min_pixels=3, radius_max_pixels=8, pickable=True, auto_highlight=True))
     if areas:
         out.append(pdk.Layer("PolygonLayer", id="areas", data=areas, get_polygon="polygon", get_fill_color="fill", get_line_color="line",
                              line_width_min_pixels=1, pickable=True, auto_highlight=True))

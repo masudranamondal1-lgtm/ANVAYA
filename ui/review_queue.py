@@ -86,10 +86,12 @@ def attach_wikidata(conn, entity_id: str, item: dict, note: str = "Matched in Ca
                                  item.get("label_bn") or item.get("label_en") or item["qid"], researcher_note=note)
     point = _parse_point(item.get("coord") or "")
     if point:
-        row = conn.execute("SELECT latitude FROM entities WHERE entity_id = ?", (entity_id,)).fetchone()
-        if row is not None and row["latitude"] is None:
-            conn.execute("UPDATE entities SET latitude = ?, longitude = ?, geometry_type = 'Point', coordinate_source = ?, "
-                         "location_status = 'Authority' WHERE entity_id = ?", (point[0], point[1], f"Wikidata {item['qid']} (P625)", entity_id))
+        from modules import locations
+        try:            # the main location if the place has none; otherwise a candidate to compare in Spatial Analysis
+            locations.add_geometry(conn, entity_id, locations.point(point[0], point[1]), role="site", source=f"Wikidata {item['qid']} (P625)",
+                                   source_id=item["qid"], certainty="Authority", only_if_unlocated=True)
+        except ValueError:
+            pass
 
 
 def _wikidata_panel(doc_id: str, groups, cat_name) -> None:

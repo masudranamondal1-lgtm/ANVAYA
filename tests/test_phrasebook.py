@@ -15,9 +15,14 @@ def _phrases():
     for f in [ROOT / "app.py"] + [Path(p) for p in glob.glob(str(ROOT / "ui" / "*.py")) + glob.glob(str(ROOT / "modules" / "*.py"))]:
         tree = ast.parse(f.read_text(encoding="utf-8-sig"))
         for node in ast.walk(tree):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "tr" \
+            if isinstance(node, ast.Call) and ((isinstance(node.func, ast.Attribute) and node.func.attr == "tr")
+                                               or (isinstance(node.func, ast.Name) and node.func.id == "tr")) \
                     and node.args and isinstance(node.args[0], ast.Constant):
                 out.append(node.args[0].value)
+            # label tables translated through i18n.tr(TABLE[key]): module-level dicts named *_LABELS
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict) and any(
+                    isinstance(t, ast.Name) and t.id.endswith("_LABELS") for t in node.targets):
+                out += [v.value for v in node.value.values if isinstance(v, ast.Constant) and isinstance(v.value, str)]
             if isinstance(node, ast.Call) and any(k.arg == "format_func" and ast.unparse(k.value) == "i18n.tr" for k in node.keywords):
                 opts = node.args[1] if len(node.args) > 1 else None
                 if isinstance(opts, (ast.List, ast.Tuple)):

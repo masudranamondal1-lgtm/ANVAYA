@@ -151,19 +151,16 @@ def osm_shape(*, osm_relation: str | None = None, name: str | None = None, fetch
 # ---------------------------------------------------------------- storing
 
 def save_point(conn, entity_id, lat, lon, source):
-    conn.execute("UPDATE entities SET latitude = ?, longitude = ?, coordinate_source = ?, location_status = 'Authority', "
-                 "geometry_type = COALESCE(geometry_type, 'Point') WHERE entity_id = ?", (lat, lon, source, entity_id))
+    """Approve a point for a place (kept for callers that set one directly). It becomes the main shape only if the place has none."""
+    from modules import locations
+    locations.add_geometry(conn, entity_id, locations.point(lat, lon), role="site", source=source, certainty="Authority")
 
 
 def save_shape(conn, entity_id, geometry: dict, source: str):
-    """Store a line or area; also a representative point if the entity has none."""
-    c = centroid(geometry)
-    row = conn.execute("SELECT latitude FROM entities WHERE entity_id = ?", (entity_id,)).fetchone()
-    conn.execute("UPDATE entities SET geometry_json = ?, geometry_type = ? WHERE entity_id = ?",
-                 (json.dumps(geometry), geometry["type"], entity_id))
-    if c and row is not None and row["latitude"] is None:
-        conn.execute("UPDATE entities SET latitude = ?, longitude = ?, coordinate_source = ?, location_status = 'Approximate' "
-                     "WHERE entity_id = ?", (c[0], c[1], f"centre of {source}", entity_id))
+    """Approve a line or area for a place as its main shape."""
+    from modules import locations
+    locations.add_geometry(conn, entity_id, geometry, role=locations.guess_role("", kind_of(geometry["type"])), source=source,
+                           certainty="Authority", primary=True)
 
 
 KINDS_FILE = "anvaya_spatial_kinds.json"
@@ -219,36 +216,13 @@ def wikidata_id(conn, entity_id) -> str | None:
     return row[0] if row else None
 
 
-def fetch_for(conn, entity: dict, *, wd_fetch=None, osm_fetch=None, pause: float = 1.1) -> str:
-    """Fetch what a place needs for its shape type. Returns a short result code:
-    'point', 'shape', 'nothing' (looked up, nothing found)."""
-    from modules import place_data
+def fetch_for(conn, entity: dict, *, wd_fetch=None, wd_search=None, osm_fetch=None, pause: float = 1.1,
+              countries=None, sources=("wikidata", "osm")) -> str:
+    """Look a place up on Wikidata and OpenStreetMap and keep what was found as candidates for the researcher
+    to approve (Spatial Analysis → Review locations). Nothing is approved here.
+    Returns 'candidates' (something new to review) or 'nothing'."""
+    from modules import locations
     kind = entity.get("kind") or effective_kind(entity, chosen_kinds(conn))
-    qid = wikidata_id(conn, entity["entity_id"])
-    data = (wd_fetch or place_data.fetch)(qid) if qid else None
-    got = "nothing"
-    if data and data.get("latitude") is not None and entity.get("latitude") is None:
-        save_point(conn, entity["entity_id"], data["latitude"], data["longitude"], f"Wikidata {qid} (P625)")
-        got = "point"
-    if kind in ("LineString", "Polygon"):
-        shape = osm_shape(osm_relation=(data or {}).get("osm_relation"), name=None if (data or {}).get("osm_relation") else entity["canonical_name"],
-                          fetch=osm_fetch)
-        if pause:
-            time.sleep(pause)                    # Nominatim asks for at most one request a second
-        if shape and shape["geometry"]["type"] != "Point":
-            save_shape(conn, entity["entity_id"], shape["geometry"], shape["source"])
-            got = "shape"
-        elif shape and entity.get("latitude") is None and got != "point":
-            lon, lat = shape["geometry"]["coordinates"][:2]
-            save_point(conn, entity["entity_id"], lat, lon, shape["source"])
-            got = "point"
-    elif kind == "Point" and got == "nothing" and entity.get("latitude") is None and not qid:
-        shape = osm_shape(name=entity["canonical_name"], fetch=osm_fetch)
-        if pause:
-            time.sleep(pause)
-        if shape:
-            c = centroid(shape["geometry"]) if shape["geometry"]["type"] != "Point" else tuple(reversed(shape["geometry"]["coordinates"][:2]))
-            if c:
-                save_point(conn, entity["entity_id"], c[0], c[1], shape["source"])
-                got = "point"
-    return got
+    n = locations.find(conn, entity, sources=sources, countries=locations.DEFAULT_COUNTRIES if countries is None else countries, kind=kind,
+                       wd_search=wd_search, wd_fetch=wd_fetch, osm_fetch=osm_fetch, pause=pause)
+    return "candidates" if n else "nothing"

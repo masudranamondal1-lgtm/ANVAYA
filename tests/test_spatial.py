@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from database import db, entity_ops as ops
-from modules import parser, spatial
+from modules import locations, parser, spatial
 from ui import spatial_view
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -73,20 +73,29 @@ def test_place_rows_exclude_people(world):
     assert {r["canonical_name"]: r["kind"] for r in rows} == {"ইছামতী": "LineString", "বনগাঁ": "Point"}
 
 
-def test_fetch_for_river_takes_point_from_wikidata_and_line_from_osm(world):
+def _wd(qid, lat=22.6, lon=88.9, relation="456", label="ইছামতী"):
+    return {"qid": qid, "label_bn": label, "label_en": "", "latitude": lat, "longitude": lon, "osm_relation": relation,
+            "types": [{"qid": "Q4022", "label": "river"}], "country": [{"qid": "Q668", "label": "India"}], "admin_chain": [],
+            "aliases_bn": [], "aliases_en": []}
+
+
+def test_fetch_for_river_only_proposes_point_and_line(world):
     path, doc, prof, ids = world
-    wd = lambda qid: {"latitude": 22.6, "longitude": 88.9, "osm_relation": "456"}
     seen = []
-    def osm(url, params):
-        seen.append(params)
-        return {"features": [{"geometry": {"type": "MultiLineString", "coordinates": [[[88.9, 22.6], [88.8, 22.9]], [[88.7, 23.0], [88.6, 23.1]]]}}]}
+    def osm(path_, params):
+        seen.append((path_, params))
+        return {"features": [{"geometry": {"type": "MultiLineString", "coordinates": [[[88.9, 22.6], [88.8, 22.9]], [[88.7, 23.0], [88.6, 23.1]]]},
+                              "properties": {"name": "Ichamati", "osm_type": "relation", "osm_id": 456, "category": "waterway", "type": "river"}}]}
     with db.get_connection(path) as c:
         row = next(r for r in spatial_view.place_rows(c, prof, [doc]) if r["canonical_name"] == "ইছামতী")
-        assert spatial.fetch_for(c, row, wd_fetch=wd, osm_fetch=osm, pause=0) == "shape"
-        e = c.execute("SELECT latitude, longitude, geometry_type, geometry_json, coordinate_source FROM entities WHERE entity_id=?", (ids["ইছামতী"],)).fetchone()
-    assert seen[0]["osm_ids"] == "R456"
-    assert e["geometry_type"] == "MultiLineString" and json.loads(e["geometry_json"])["type"] == "MultiLineString"
-    assert (e["latitude"], e["longitude"]) == (22.6, 88.9) and "Wikidata Q1" in e["coordinate_source"]
+        assert spatial.fetch_for(c, row, wd_fetch=lambda q: _wd(q), osm_fetch=osm, pause=0) == "candidates"
+        e = c.execute("SELECT latitude, geometry_json FROM entities WHERE entity_id=?", (ids["ইছামতী"],)).fetchone()
+        cands = locations.candidates(c, ids["ইছামতী"])
+    assert e["latitude"] is None and e["geometry_json"] is None            # nothing approved on its own
+    assert seen[0][0] == "lookup" and seen[0][1]["osm_ids"] == "R456"
+    assert {x["source"] for x in cands} == {"wikidata", "osm"}
+    assert {x["geometry_type"] for x in cands} == {"Point", "MultiLineString"}
+    assert max(cands, key=lambda x: x["score"])["source"] == "wikidata"   # the linked item ranks first
 
 
 def test_existing_coordinates_are_never_overwritten(world):
@@ -94,20 +103,27 @@ def test_existing_coordinates_are_never_overwritten(world):
     with db.get_connection(path) as c:
         c.execute("UPDATE entities SET latitude=1.5, longitude=2.5, coordinate_source='researcher' WHERE entity_id=?", (ids["ইছামতী"],))
         row = next(r for r in spatial_view.place_rows(c, prof, [doc]) if r["canonical_name"] == "ইছামতী")
-        spatial.fetch_for(c, row, wd_fetch=lambda q: {"latitude": 22.6, "longitude": 88.9, "osm_relation": None},
-                          osm_fetch=lambda u, p: {"features": [{"geometry": {"type": "LineString", "coordinates": [[88, 22], [89, 23]]}}]}, pause=0)
+        spatial.fetch_for(c, row, wd_fetch=lambda q: _wd(q, relation=None),
+                          osm_fetch=lambda u, p: {"features": [{"geometry": {"type": "LineString", "coordinates": [[88, 22], [89, 23]]}, "properties": {}}]},
+                          pause=0)
+        for cand in locations.candidates(c, ids["ইছামতী"]):
+            locations.approve(c, cand["candidate_id"])                     # approved as additional shapes, not main
         e = c.execute("SELECT latitude, longitude, coordinate_source FROM entities WHERE entity_id=?", (ids["ইছামতী"],)).fetchone()
     assert (e["latitude"], e["longitude"], e["coordinate_source"]) == (1.5, 2.5, "researcher")
 
 
-def test_point_place_without_wikidata_is_found_by_name(world):
+def test_point_place_without_wikidata_is_found_by_name_and_approved(world):
     path, doc, prof, ids = world
     with db.get_connection(path) as c:
         row = next(r for r in spatial_view.place_rows(c, prof, [doc]) if r["canonical_name"] == "বনগাঁ")
-        got = spatial.fetch_for(c, row, wd_fetch=lambda q: None, pause=0,
-                                osm_fetch=lambda u, p: {"features": [{"geometry": {"type": "Point", "coordinates": [88.82, 23.04]}}]})
-        e = c.execute("SELECT latitude, longitude FROM entities WHERE entity_id=?", (ids["বনগাঁ"],)).fetchone()
-    assert got == "point" and (e["latitude"], e["longitude"]) == (23.04, 88.82)
+        got = spatial.fetch_for(c, row, wd_search=lambda name: [], pause=0,
+                                osm_fetch=lambda u, p: {"features": [{"geometry": {"type": "Point", "coordinates": [88.82, 23.04]},
+                                                                      "properties": {"name": "বনগাঁ", "osm_type": "node", "osm_id": 9}}]})
+        assert got == "candidates"
+        cand = locations.candidates(c, ids["বনগাঁ"])[0]
+        locations.approve(c, cand["candidate_id"], primary=True)
+        e = c.execute("SELECT latitude, longitude, location_status FROM entities WHERE entity_id=?", (ids["বনগাঁ"],)).fetchone()
+    assert (e["latitude"], e["longitude"], e["location_status"]) == (23.04, 88.82, "Authority")
 
 
 WRAPPER = '''

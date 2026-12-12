@@ -1,4 +1,4 @@
-# ANVAYA data model (schema version 7)
+# ANVAYA data model (schema version 8)
 
 The database is one SQLite file, `textencode.db`. `PRAGMA user_version` holds the schema version. When the app starts on an
 older database it first makes a verified backup (`textencode.backup-v{old}-{time}.db`) and then adds the missing tables and
@@ -62,6 +62,16 @@ An entity keeps at most one identifier per namespace.
 
 Notes and testimonies are features of the notes layer; their kind, text, source and image file name sit in
 `properties_json`; images are stored in `anvaya_media/`.
+
+## Locations (added in schema 8)
+
+| Table | Holds | Key columns |
+|---|---|---|
+| `location_candidates` | Locations found online or in a file, waiting for a decision | `entity_id`, `source` (`wikidata`, `osm`, `whg`, `layer`, `manual`, `import`), `source_id`, `label`, `place_type`, `admin`, `country`, `geometry_type`, `geometry_json`, `score`, `status` (`pending`, `approved`, `rejected`), `geometry_id` |
+| `entity_geometries` | The approved shapes of a place | `entity_id`, `role` (`settlement`, `administrative`, `water`, `landscape`, `route`, `site`, `historical`, `other`), `geometry_type`, `geometry_json`, `latitude`, `longitude` (a representative point), `source`, `source_id`, `certainty`, `valid_from`, `valid_to`, `is_primary` |
+
+The primary shape is mirrored into the entity's own location columns (above), so maps and exports read one place. A rejected
+candidate is not offered again for the same place.
 
 ## Audit
 

@@ -64,8 +64,14 @@ the links.
 - **Map** — the deep map. Use the controls beside the map to show places, the narrative path (reading order), arcs between
   places named together, a heat surface, names and uncertainty rings; choose layers; move the **story slider** to see
   only part of the text. Click a place for its passages, notes and links; open any passage in the Reader.
-- **Places and shapes** — decide whether each place is a point, a line (a river, a road) or an area (a village, a
-  forest), and fetch its location or shape from Wikidata or OpenStreetMap. You see the result before it is saved.
+- **Places and shapes** — decide whether each place is drawn as a point, a line (a river, a road) or an area (a village, a
+  forest); this stays as you set it. Tick places and press **Find locations** to look them up on Wikidata and OpenStreetMap,
+  in the countries you choose. Below, **Edit a place's locations**: mark the main shape, set roles, certainty and periods,
+  convert or edit a shape, or add one by hand (a point, an approximate area round a point, or pasted GeoJSON/WKT).
+- **Review locations** — everything found waits here. Compare namesakes on the small map (numbered, with the middle of the
+  text's other places as a ring) and in the table, then approve one as the main location, others as additional shapes with a
+  role (a town as a settlement, its district as an administrative area), reject the rest, or separate a namesake into a new
+  place and move the mentions that mean it.
 - **Layers** — import GeoJSON, CSV, KML/KMZ, GPX, a zipped Shapefile or a GeoPackage. Say whether the layer is present-day
   or historical (with its period) and give its source and licence. **Suggest links** proposes features whose names match
   your places; apply the ones you agree with. Add notes, oral testimony, archival references, field visits and images to

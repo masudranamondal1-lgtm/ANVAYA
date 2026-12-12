@@ -21,8 +21,8 @@ drawn locally either way. Map images you save (PNG, JPEG) never use the online b
 | Button (page) | Service and host | What is sent | What is saved |
 |---|---|---|---|
 | Look up on Wikidata (Candidate Review) | Wikidata Query Service, `query.wikidata.org` | The candidate words and a few spelling variants of each | Matches in `anvaya_wikidata_cache.json`; a link only when you accept one |
-| Fetch from Wikidata (Spatial Analysis → Places and shapes; Gazetteers) | Wikidata API, `www.wikidata.org` | The entity's Wikidata ID | Coordinates, shape and hub IDs, after you confirm |
-| Fetch from OpenStreetMap (Places and shapes) | Nominatim, `nominatim.openstreetmap.org` | The place name, or its OSM ID | A line or area shape, after you confirm; one request a second |
+| Find locations (Spatial Analysis → Places and shapes) | Wikidata API, `www.wikidata.org` | The place's Wikidata ID, or its name (Bengali, then English) | Candidates only, until you approve one in Review locations |
+| Find locations (Places and shapes) | Nominatim, `nominatim.openstreetmap.org` | The place name and the countries you chose (or none, for worldwide), or its OSM relation ID; up to eight matches | Candidates only; one request a second |
 | Look up word lists (Lexicon) | Wikidata Query Service and API | A category query or one name | Words you choose to import |
 | Match with WHG (Gazetteers) | World Historical Gazetteer, `whgazetteer.org` | Place names (at most 50 a request), the countries you chose, an optional period and, if set, each place's coordinates with a radius; your WHG token in the address | Nothing until you choose a match; then the WHG ID, and coordinates only if the place had none |
 | Fetch from OpenStreetMap (Gazetteers → context layers) | Overpass API, `overpass-api.de` | A rectangle round your places (at most 1.5 square degrees) and the kinds of feature | A new layer with ODbL attribution |

@@ -251,11 +251,13 @@ def save_whg(conn, entity_id: str, place_id: str, summary: dict, *, names: list[
         if new:
             conn.execute("UPDATE entities SET alt_names = ? WHERE entity_id = ?", (", ".join(current[1:] + new), entity_id))
             done["names"] = len(new)
-    if take_point and summary.get("point") and e["latitude"] is None and not e["geometry_json"]:
+    if take_point and summary.get("point"):
+        from modules import locations
         lon, lat = summary["point"][:2]
-        conn.execute("UPDATE entities SET latitude = ?, longitude = ?, coordinate_source = ?, location_status = 'Historical' WHERE entity_id = ?",
-                     (lat, lon, f"World Historical Gazetteer {pid}", entity_id))
-        done["point"] = True
+        # the main location only for a place that has none; otherwise a candidate to compare in Spatial Analysis
+        gid = locations.add_geometry(conn, entity_id, locations.point(lat, lon), role="historical", source=f"World Historical Gazetteer {pid}",
+                                     source_id=pid, certainty="Historical", only_if_unlocated=True)
+        done["point"] = gid is not None
     db.log_audit(conn, "entities", entity_id, "whg_saved", new_value=json.dumps({"id": pid, **done}, ensure_ascii=False))
     return done
 

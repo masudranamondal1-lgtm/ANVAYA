@@ -634,8 +634,10 @@ def save_place_data(conn, entity_id, data: dict, *, set_coordinates=True, add_na
         done["identifier"] = True
     e = conn.execute("SELECT canonical_name, alt_names, description, latitude FROM entities WHERE entity_id = ?", (entity_id,)).fetchone()
     if set_coordinates and data.get("latitude") is not None:
-        conn.execute("UPDATE entities SET latitude = ?, longitude = ?, geometry_type = 'Point', coordinate_source = ?, location_status = 'Authority' WHERE entity_id = ?",
-                     (data["latitude"], data["longitude"], f"Wikidata {data['qid']} (P625)", entity_id))
+        from modules import locations
+        role = locations.guess_role(", ".join(t["label"] for t in data.get("types", [])), "Point")
+        locations.add_geometry(conn, entity_id, locations.point(data["latitude"], data["longitude"]), role=role,
+                               source=f"Wikidata {data['qid']} (P625)", source_id=data["qid"], certainty="Authority", primary=True)
         done["coordinates"] = True
     if add_names:
         current = [e["canonical_name"]] + _split_names(e["alt_names"])

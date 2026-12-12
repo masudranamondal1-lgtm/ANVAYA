@@ -55,7 +55,7 @@ def test_a_version_6_database_gains_the_layer_tables_after_a_backup(tmp_path):
     with sqlite3.connect(path) as c:
         names = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         assert {"map_layers", "layer_features"} <= names
-        assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 7
+        assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION >= 7
 
 
 # ------------------------------------------------------------------ layers

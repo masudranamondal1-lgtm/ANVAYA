@@ -12,7 +12,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 DB_PATH = Path(__file__).resolve().parent.parent / "textencode.db"
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 class DuplicateDocumentError(Exception):
     def __init__(self, existing_doc_id: str):
@@ -139,6 +139,10 @@ _BASE_SCHEMA = """
             CREATE TABLE IF NOT EXISTS layer_features (feature_id INTEGER PRIMARY KEY AUTOINCREMENT, layer_id INTEGER NOT NULL REFERENCES map_layers(layer_id) ON DELETE CASCADE, name TEXT, geometry_json TEXT NOT NULL, properties_json TEXT, entity_id TEXT REFERENCES entities(entity_id) ON DELETE SET NULL, valid_from TEXT, valid_to TEXT, certainty TEXT, created_at TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS idx_layer_features_layer ON layer_features(layer_id);
             CREATE INDEX IF NOT EXISTS idx_layer_features_entity ON layer_features(entity_id);
+            CREATE TABLE IF NOT EXISTS entity_geometries (geometry_id INTEGER PRIMARY KEY AUTOINCREMENT, entity_id TEXT NOT NULL REFERENCES entities(entity_id) ON DELETE CASCADE, role TEXT NOT NULL DEFAULT 'other', geometry_type TEXT NOT NULL, geometry_json TEXT NOT NULL, latitude REAL, longitude REAL, source TEXT, source_id TEXT, certainty TEXT DEFAULT 'Uncertain', valid_from TEXT, valid_to TEXT, is_primary INTEGER NOT NULL DEFAULT 0, note TEXT, created_at TEXT NOT NULL, updated_at TEXT);
+            CREATE INDEX IF NOT EXISTS idx_entity_geometries_entity ON entity_geometries(entity_id);
+            CREATE TABLE IF NOT EXISTS location_candidates (candidate_id INTEGER PRIMARY KEY AUTOINCREMENT, entity_id TEXT NOT NULL REFERENCES entities(entity_id) ON DELETE CASCADE, source TEXT NOT NULL, source_id TEXT, label TEXT, place_type TEXT, admin TEXT, country TEXT, description TEXT, geometry_type TEXT NOT NULL, geometry_json TEXT NOT NULL, latitude REAL, longitude REAL, score REAL, query TEXT, status TEXT NOT NULL DEFAULT 'pending', geometry_id INTEGER, created_at TEXT NOT NULL, decided_at TEXT);
+            CREATE INDEX IF NOT EXISTS idx_location_candidates_entity ON location_candidates(entity_id, status);
             CREATE TABLE IF NOT EXISTS reconciliation_candidates (candidate_id INTEGER PRIMARY KEY AUTOINCREMENT, entity_id TEXT NOT NULL REFERENCES entities(entity_id) ON DELETE CASCADE, authority_id INTEGER NOT NULL REFERENCES external_authorities(authority_id), external_identifier TEXT NOT NULL, external_uri TEXT, external_label TEXT, external_description TEXT, alternative_names TEXT, search_query TEXT, review_status TEXT DEFAULT 'suggested', created_at TEXT NOT NULL);
 """
 
