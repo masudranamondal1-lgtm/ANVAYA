@@ -14,6 +14,9 @@ from utils import i18n
 _ICON = {"ok": "✓", "warn": "⚠", "info": "·"}
 
 
+EXPORT_SHAPE_LABELS = {"every": "Every approved shape", "main": "Main location only"}
+
+
 def show_checks(findings) -> None:
     t = i18n.t
     lines = []
@@ -121,7 +124,37 @@ def render(documents: list, document_label) -> None:
         if json.loads(text).get("features"):
             _ready("exp_geo", text.encode("utf-8"), "anvaya_places.geojson", "application/geo+json", t("export.dl.geo"))
         st.divider()
+        _gis_formats()
+        st.divider()
         _lpf(documents)
+
+
+def _gis_formats() -> None:
+    """Places in the other formats GIS tools read, with every approved shape or the main location only."""
+    from modules import geo_export
+    st.markdown(f"**{i18n.tr('Other GIS formats')}**")
+    st.caption(i18n.tr("GeoPackage, Shapefile, KML, GPX, CSV with WKT, GML and TopoJSON, in longitude/latitude (WGS 84). "
+                       "Heights (Z) are kept where the format allows; each shape carries its place, role, certainty and period."))
+    c1, c2 = st.columns(2)
+    fmt = c1.selectbox(i18n.tr("Format"), [k for k in geo_export.FORMATS if k != "geojson"], key="exp_gis_fmt",
+                       format_func=lambda k: geo_export.FORMATS[k][0])
+    every = c2.radio(i18n.tr("Shapes"), ["every", "main"], key="exp_gis_every", horizontal=True,
+                     format_func=lambda k: i18n.tr(EXPORT_SHAPE_LABELS[k])) == "every"
+    if st.button(i18n.tr("Prepare {format}", format=geo_export.FORMATS[fmt][0]), key="exp_gis_go"):
+        try:
+            with db.get_connection() as conn:
+                feats = geo_export.place_features(conn, every_shape=every)
+            data, name, mime, notes = geo_export.write(fmt, feats)
+            st.session_state["exp_gis"] = (data, name, mime, notes, fmt)
+        except ValueError as exc:
+            st.warning(str(exc))
+    ready = st.session_state.get("exp_gis")
+    if ready and ready[4] == fmt:
+        data, name, mime, notes, _ = ready
+        for n in notes:
+            st.info(n)
+        st.caption(i18n.t("export.size", size=_size(data)))
+        _ready("exp_gis", data, name, mime, i18n.tr("Download {name}", name=name))
 
 
 def _lpf(documents) -> None:

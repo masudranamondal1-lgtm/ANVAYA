@@ -10,7 +10,7 @@ import pandas as pd
 import streamlit as st
 
 from database import db
-from modules import geo_import, layers as layer_store
+from modules import geo_export, geo_import, layers as layer_store
 from utils import i18n
 
 PALETTE = ["#5B5F8C", "#3F6C86", "#8C4A6B", "#5E7F3A", "#8A6B12", "#A0522D", "#3E7A72", "#6E6A5E"]
@@ -132,8 +132,37 @@ def _layer_card(l, places):
 
         with db.get_connection() as conn:
             feats = layer_store.features(conn, lid)
+        fields = layer_store.numeric_fields(feats)
+        if fields:
+            v1, v2 = st.columns([2, 3], vertical_alignment="bottom")
+            current = l["style"].get("colour_by") or ""
+            pick = v1.selectbox(i18n.tr("Colour by value"), [""] + fields, index=([""] + fields).index(current) if current in fields else 0,
+                                key=f"ly_by_{lid}", format_func=lambda k: i18n.tr("One colour") if not k else (i18n.tr("Height (Z)") if k == "z" else k),
+                                help=i18n.tr("Light for low values, dark for high ones."))
+            if pick != current:
+                with db.get_connection() as conn:
+                    layer_store.update_layer(conn, lid, style={"colour_by": pick or None})
+                st.rerun()
+            if any(f["geometry"]["type"] in ("Point", "MultiPoint") for f in feats):
+                if v2.button(i18n.tr("Make a surface (TIN) from these points"), key=f"ly_tin_{lid}", disabled=not pick,
+                             help=i18n.tr("Triangulates the points (Delaunay) into a new layer, using the value chosen on the left as height.")):
+                    try:
+                        with db.get_connection() as conn:
+                            new = layer_store.tin_from_points(conn, lid, pick)
+                            n = conn.execute("SELECT COUNT(*) FROM layer_features WHERE layer_id = ?", (new,)).fetchone()[0]
+                        st.session_state["spatial_flash"] = i18n.tr("Added a surface of {count} triangles as a new layer.", count=n)
+                        st.rerun()
+                    except ValueError as exc:
+                        st.error(str(exc))
         if l["kind"] != "notes":
             _link_table(lid, feats, places)
+            linked = sum(1 for f in feats if f["entity_id"])
+            if linked and st.button(i18n.tr("Offer linked features as locations ({count})", count=linked), key=f"ly_offer_{lid}",
+                                    help=i18n.tr("Each linked feature becomes a candidate location of its place, to approve in Review locations.")):
+                with db.get_connection() as conn:
+                    n = layer_store.offer_as_locations(conn, lid)
+                st.session_state["spatial_flash"] = i18n.tr("{count} new candidate locations are waiting in Review locations.", count=n)
+                st.rerun()
         with st.popover(t("ly.edit"), icon=":material/edit:"):
             with st.form(f"ly_edit_{lid}"):
                 name = st.text_input(t("ly.name"), value=l["name"])
@@ -148,11 +177,17 @@ def _layer_card(l, places):
                         layer_store.update_layer(conn, lid, name=name, period_start=start, period_end=end, licence=licence,
                                                  attribution=attribution, description=description)
                     st.rerun()
-        d1, d2 = st.columns(2)
-        with db.get_connection() as conn:
-            fc = layer_store.feature_collection(conn, lid)
-        d1.download_button(t("ly.download"), json.dumps(fc, ensure_ascii=False).encode("utf-8"),
-                           file_name=f"anvaya_layer_{lid}.geojson", mime="application/geo+json", key=f"ly_dl_{lid}", width="stretch")
+        d0, d1, d2 = st.columns([2, 1, 1], vertical_alignment="bottom")
+        fmt = d0.selectbox(i18n.tr("Format"), list(geo_export.FORMATS), key=f"ly_fmt_{lid}", format_func=lambda k: geo_export.FORMATS[k][0])
+
+        def _make(lid=lid, fmt=fmt, name=l["name"]):
+            with db.get_connection() as conn:
+                fc = layer_store.feature_collection(conn, lid)
+            feats = [{"type": "Feature", "geometry": f["geometry"],
+                      "properties": {k: v for k, v in f["properties"].items() if not k.startswith("_") and k != "layer_id"}} for f in fc["features"]]
+            return geo_export.write(fmt, feats, f"anvaya_layer_{lid}")[0]
+        d1.download_button(t("ly.download"), data=_make, file_name=f"anvaya_layer_{lid}.{geo_export.FORMATS[fmt][1]}",
+                           mime=geo_export.FORMATS[fmt][2], key=f"ly_dl_{lid}", width="stretch", on_click="ignore", disabled=not l["features"])
         if d2.button(t("ly.trash"), key=f"ly_trash_{lid}", width="stretch", icon=":material/delete:"):
             with db.get_connection() as conn:
                 layer_store.trash_layer(conn, lid)

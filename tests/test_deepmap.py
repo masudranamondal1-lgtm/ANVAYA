@@ -114,7 +114,7 @@ def test_geojson_csv_and_wkt():
     wkt = 'name;wkt\nজেলা;"MULTIPOLYGON (((88 22, 89 22, 89 23, 88 22)), ((90 22, 91 22, 91 23, 90 22)))"\n'.encode()
     g = geo_import.read(wkt, "d.csv")[0]["geometry"]
     assert g["type"] == "MultiPolygon" and len(g["coordinates"]) == 2 and g["coordinates"][1][0][0] == [90.0, 22.0]
-    assert geo_import.parse_wkt("POINT Z (88.5 22.5 10)") == {"type": "Point", "coordinates": [88.5, 22.5]}
+    assert geo_import.parse_wkt("POINT Z (88.5 22.5 10)") == {"type": "Point", "coordinates": [88.5, 22.5, 10.0]}   # Z kept
     assert geo_import.parse_wkt("LINESTRING (1 2, 3 4)")["coordinates"] == [[1.0, 2.0], [3.0, 4.0]]
 
 

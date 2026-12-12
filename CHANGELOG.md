@@ -1,5 +1,13 @@
 # Changelog
 
+## Stage 7b — Every vector type and the GIS export formats (anvaya-gis-formats)
+
+- Reading: heights (Z) are now kept from WKT, WKB/GeoPackage, KML altitude, GPX elevation and Shapefile Z types; M values (which GeoJSON cannot hold) are kept as the property `m_values`; TIN, Triangle and PolyhedralSurface (WKT and WKB) are read as a MultiPolygon of their faces marked `surface`. EWKT with SRID=4326 is accepted. A zipped Shapefile may now hold several .shp files (points, lines and areas); all are read.
+- Layers: colour a layer by a numeric property or by height (light for low values, dark for high); make a surface (TIN, Delaunay triangulation) from a point layer, as a new layer that keeps the source's licence, attribution and period; offer a layer's linked features as candidate locations of their places (Review locations). Download a layer as GeoJSON, GeoPackage, Shapefile (zip), KML, GPX, CSV with WKT, GML 3.2 or TopoJSON.
+- Export → Places (GIS formats): the same formats for the places, with every approved shape (role, main or not, certainty, period, source) or the main location only. GeoPackage files are written without GDAL (WGS 84, one geometry type per table, heights kept); Shapefiles come one per kind (points, lines, areas) with .prj and UTF-8 .cpg, outer rings clockwise; field names longer than 10 characters are shortened and listed. GPX holds points and lines only; areas left out are counted.
+- Deep map: places whose main shape is several points (MultiPoint) are drawn at each point.
+- Tests: `tests/test_geo_formats.py` (every format written and read back; GeoPackage tables, Shapefile ring order, GML ids, TopoJSON arcs).
+
 ## Stage 7a — Approving locations, several shapes per place, namesakes (anvaya-locations)
 
 - Database version 8 (approved): two new tables. `location_candidates` holds every location found online or in a file until the researcher decides; `entity_geometries` holds a place's approved shapes, each with a role, certainty, period and source, one of them the main location. Opening an older database makes a verified backup first; locations already stored are taken over as approved shapes the first time a place is opened.

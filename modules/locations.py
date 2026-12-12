@@ -187,7 +187,10 @@ def parse_text(text: str) -> dict:
             data = join_parts([check(g) for g in geoms]) if geoms else None
         return check(data)
     from modules import geo_import
-    return check(geo_import.parse_wkt(text))
+    geom = geo_import.parse_wkt(text)
+    geom.pop("_m", None)
+    geom.pop("_surface", None)
+    return check(geom)
 
 
 def guess_role(place_type: str = "", kind: str = "Point", category: str = "") -> str:

@@ -67,6 +67,7 @@ the attribution of every layer, without an online base map, so they can be print
 | TEI XML | One document with `<rs>` mentions and a `<standOff>` of entities and relationships; well-formedness checked (not validated against TEI P5) | Editions |
 | GEXF, CSV | Network of entities mentioned together or of recorded relationships | Gephi, Cytoscape |
 | GeoJSON | Located places with category, source and authority links | QGIS |
+| GeoPackage, Shapefile, KML, GPX, CSV (WKT), GML 3.2, TopoJSON | Places with every approved shape (role, certainty, period) or the main location; any layer | QGIS, ArcGIS, Google Earth, GPS devices, web maps |
 | Linked Places (JSON-LD) | Places with names and languages, certainty, authority links and citing documents | World Historical Gazetteer, Pelagios |
 
 Each export shows checks before you download: counts, mentions whose offsets no longer match, mentions TEI cannot encode

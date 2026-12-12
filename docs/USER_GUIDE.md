@@ -74,7 +74,8 @@ the links.
   place and move the mentions that mean it.
 - **Layers** — import GeoJSON, CSV, KML/KMZ, GPX, a zipped Shapefile or a GeoPackage. Say whether the layer is present-day
   or historical (with its period) and give its source and licence. **Suggest links** proposes features whose names match
-  your places; apply the ones you agree with. Add notes, oral testimony, archival references, field visits and images to
+  your places; apply the ones you agree with. Colour a layer by a value or by height, make a surface (TIN) from a point
+  layer, offer linked features as candidate locations, and download a layer in any of the GIS formats. Add notes, oral testimony, archival references, field visits and images to
   places from the map.
 - **Gazetteers** — match places with World Historical Gazetteer (needs your token in Settings): choose countries and,
   if you like, a period; review each place's candidates, where *No match* is the default. Add the identifiers Wikidata
@@ -90,7 +91,8 @@ Every chart, the map and the network have **PNG** and **JPEG** buttons for a pri
 - **JSON** for a complete backup or for other tools.
 - **TEI XML** for an edition: mentions become `<rs>` elements; the list shows any mention TEI could not encode.
 - **GEXF / CSV** for Gephi or Cytoscape.
-- **GeoJSON** for QGIS; **Linked Places** for World Historical Gazetteer and Pelagios.
+- **GeoJSON** for QGIS; **GeoPackage, Shapefile, KML, GPX, CSV with WKT, GML and TopoJSON** with every approved shape or the
+  main location only; **Linked Places** for World Historical Gazetteer and Pelagios.
 
 ## Looking after your data
 

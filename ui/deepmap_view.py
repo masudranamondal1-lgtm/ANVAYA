@@ -141,8 +141,12 @@ def build(rows, theme_name, show, extras, user_layers, doc_ids, doc_id, seq_rang
         alpha = int(255 * float(l["style"].get("opacity", 0.55)))
         for f in fc["features"]:
             f["properties"]["_layer"] = l["name"]
+        by = l["style"].get("colour_by")
+        ranged = layer_store.colour_by(fc, by, alpha=max(40, alpha)) if by else None
+        fill = "properties._fill" if ranged else _rgb(colour, max(20, alpha // 3))
+        line = "properties._line" if ranged else _rgb(colour, alpha)
         out.append(pdk.Layer("GeoJsonLayer", id=f"lyr_{l['layer_id']}", data=fc, stroked=True, filled=True, pickable=True,
-                             auto_highlight=True, get_fill_color=_rgb(colour, max(20, alpha // 3)), get_line_color=_rgb(colour, alpha),
+                             auto_highlight=True, get_fill_color=fill, get_line_color=line,
                              line_width_min_pixels=max(1, int(l["style"].get("width", 2))), point_radius_min_pixels=4,
                              get_point_radius=60))
     if extras["heat"]:
@@ -162,6 +166,10 @@ def build(rows, theme_name, show, extras, user_layers, doc_ids, doc_id, seq_rang
         elif geom and geom.get("type") in ("Polygon", "MultiPolygon") and show["areas"]:
             parts = [geom["coordinates"]] if geom["type"] == "Polygon" else geom["coordinates"]
             areas += [{**info, "polygon": p, "fill": _rgb(colour, 70), "line": _rgb(colour)} for p in parts]
+        elif geom and geom.get("type") == "MultiPoint" and show["points"]:
+            points += [{**info, "lon": p[0], "lat": p[1], "color": _rgb(colour), "mentions": r["mentions"],
+                        "radius": 120 + 600 * (r["mentions"] / top) ** 0.5, "status": r.get("location_status") or ""} for p in geom["coordinates"]]
+            continue
         if r.get("latitude") is not None and show["points"] and not (geom and r["kind"] != "Point"):
             points.append({**info, "lon": r["longitude"], "lat": r["latitude"], "color": _rgb(colour), "mentions": r["mentions"],
                            "radius": 120 + 900 * (r["mentions"] / top) ** 0.5, "status": r.get("location_status") or ""})
