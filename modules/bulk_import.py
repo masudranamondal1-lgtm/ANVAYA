@@ -1,0 +1,247 @@
+"""Bulk import of entities, relationships and places from a light workbook (Excel) or CSV files,
+linked to the text of a chosen document, corpus or project.
+
+Layout (the same sheets the app writes with `export_workbook`, so a file can go out and come back):
+  Entities       name | category | aliases | description | wikidata_id
+  Relationships  source | type | target | description | confidence
+  Places         name | latitude | longitude | note
+
+`plan` only reads: it says what would be created, what exists, and what is wrong. `apply` writes, all or
+nothing, and links each entity to the unannotated places in the text where its name or an alias stands.
+Nothing leaves the computer.
+"""
+from __future__ import annotations
+
+import csv
+import io
+import re
+
+from database import db, entity_ops
+from modules import corrections, locations
+
+COLUMNS = {"entities": ["name", "category", "aliases", "description", "wikidata_id"],
+           "relationships": ["source", "type", "target", "description", "confidence"],
+           "places": ["name", "latitude", "longitude", "note"]}
+SHEETS = {"entities": "Entities", "relationships": "Relationships", "places": "Places"}
+_QID = re.compile(r"^Q\d+$", re.I)
+
+
+def _norm(s) -> str:
+    return " ".join(str(s or "").split()).casefold()
+
+
+def _rows(header, rows):
+    head = [_norm(h).replace(" ", "_") for h in header]
+    for r in rows:
+        if any(str(c).strip() for c in r if c is not None):
+            yield {h: ("" if v is None else str(v).strip()) for h, v in zip(head, r) if h}
+
+
+def _kind(head: set) -> str | None:
+    if {"source", "target"} <= head:
+        return "relationships"
+    if {"latitude", "longitude"} <= head:
+        return "places"
+    return "entities" if "name" in head else None
+
+
+def read_tables(files: list[tuple[str, bytes]]) -> tuple[dict[str, list[dict]], list[str]]:
+    """files: (filename, bytes) of .xlsx, .csv or .tsv. Returns rows per kind, and notes about files that were skipped."""
+    tables: dict[str, list[dict]] = {k: [] for k in COLUMNS}
+    notes: list[str] = []
+    for name, data in files:
+        low = name.lower()
+        if low.endswith(".xlsx"):
+            from openpyxl import load_workbook
+            wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+            for ws in wb.worksheets:
+                it = ws.iter_rows(values_only=True)
+                header = next(it, None)
+                if not header:
+                    continue
+                key = next((k for k, s in SHEETS.items() if _norm(ws.title) == _norm(s)), None)
+                rows = list(_rows(header, it))
+                key = key or _kind({h for r in rows[:1] for h in r})
+                if key:
+                    tables[key] += rows
+                else:
+                    notes.append(f"{name} · {ws.title}: not recognised, skipped")
+        elif low.endswith((".csv", ".tsv")):
+            text = data.decode("utf-8-sig", errors="replace")
+            reader = csv.reader(io.StringIO(text), delimiter="\t" if low.endswith(".tsv") else ",")
+            header = next(reader, None) or []
+            rows = list(_rows(header, reader))
+            key = next((k for k in COLUMNS if k in low), None) or _kind({_norm(h).replace(" ", "_") for h in header})
+            if key:
+                tables[key] += rows
+            else:
+                notes.append(f"{name}: not recognised, skipped")
+        else:
+            notes.append(f"{name}: only .xlsx, .csv and .tsv are read")
+    return tables, notes
+
+
+# ---------------------------------------------------------------- plan
+def plan(conn, profile_id: int, tables: dict[str, list[dict]], doc_ids: list[str]) -> dict:
+    cats = {_norm(c["name"]): c["category_id"] for c in db.get_categories(conn, profile_id)}
+    ents = {}
+    for e in db.get_entities(conn, profile_id):
+        for n in [e["canonical_name"]] + [a for a in re.split(r"[;,|]", e["alt_names"] or "") if a.strip()]:
+            ents.setdefault(_norm(n), e["entity_id"])
+    types = {_norm(t["name"]): t["type_id"] for t in db.get_relationship_types(conn, profile_id)}
+    out = {"entities": [], "relationships": [], "places": [], "problems": [], "links": {}}
+    new_names: dict[str, str] = {}                              # normalised name → category label to create
+
+    for i, r in enumerate(tables["entities"], 2):
+        name, cat = r.get("name", ""), r.get("category", "")
+        if not name:
+            out["problems"].append(f"Entities row {i}: no name")
+            continue
+        if _norm(name) in ents:
+            out["entities"].append({**r, "action": "exists", "entity_id": ents[_norm(name)]})
+        elif _norm(cat) not in cats:
+            out["problems"].append(f"Entities row {i} ({name}): unknown category '{cat}'")
+        elif r.get("wikidata_id") and not _QID.match(r["wikidata_id"]):
+            out["problems"].append(f"Entities row {i} ({name}): '{r['wikidata_id']}' is not a Wikidata id like Q123")
+        else:
+            out["entities"].append({**r, "action": "create", "category_id": cats[_norm(cat)]})
+            new_names[_norm(name)] = name
+
+    known = lambda n: _norm(n) in ents or _norm(n) in new_names
+    for i, r in enumerate(tables["relationships"], 2):
+        s, t, o = r.get("source", ""), r.get("type", ""), r.get("target", "")
+        bad = [x for x, v in (("source", s), ("type", t), ("target", o)) if not v] + [x for x, v in (("source", s), ("target", o)) if v and not known(v)]
+        if bad:
+            out["problems"].append(f"Relationships row {i}: " + ", ".join(f"{b} {'missing' if not r.get(b) else repr(r[b]) + ' is not in the entity list'}" for b in bad))
+            continue
+        if r.get("confidence") and r["confidence"].lower() not in ("low", "medium", "high"):
+            out["problems"].append(f"Relationships row {i}: confidence must be low, medium or high")
+            continue
+        dup = False
+        if _norm(s) in ents and _norm(o) in ents and _norm(t) in types:
+            dup = bool(conn.execute("SELECT 1 FROM relationships WHERE source_entity_id=? AND target_entity_id=? AND type_id=? AND deleted_at IS NULL",
+                                    (ents[_norm(s)], ents[_norm(o)], types[_norm(t)])).fetchone())
+        out["relationships"].append({**r, "action": "exists" if dup else "create", "new_type": _norm(t) not in types})
+
+    place_cat = next((cats[k] for k in cats if k in ("place", "location", "স্থান")), None)
+    for i, r in enumerate(tables["places"], 2):
+        name = r.get("name", "")
+        try:
+            lat, lon = float(r["latitude"]), float(r["longitude"])
+            assert -90 <= lat <= 90 and -180 <= lon <= 180
+        except (KeyError, ValueError, AssertionError):
+            out["problems"].append(f"Places row {i} ({name}): latitude and longitude must be numbers (−90…90, −180…180)")
+            continue
+        if not known(name) and place_cat is None:
+            out["problems"].append(f"Places row {i} ({name}): not in the entity list, and no 'Place' category to create it in")
+            continue
+        out["places"].append({**r, "lat": lat, "lon": lon, "action": "create" if not known(name) else "locate",
+                              "category_id": place_cat})
+
+    names = {}
+    for e in out["entities"]:
+        for n in [e.get("name", "")] + re.split(r"[;,|]", e.get("aliases", "")):
+            if n.strip():
+                names[n.strip()] = e.get("name")
+    for n in dict.fromkeys(sorted(names, key=len, reverse=True)):
+        out["links"][n] = sum(len(corrections.occurrences(conn, d, n)) for d in doc_ids)
+    return out
+
+
+# ---------------------------------------------------------------- apply
+def apply(conn, profile_id: int, pl: dict, doc_ids: list[str]) -> dict:
+    cats = {_norm(c["name"]): c["category_id"] for c in db.get_categories(conn, profile_id)}
+    ids: dict[str, str] = {}
+    for e in db.get_entities(conn, profile_id):
+        for n in [e["canonical_name"]] + [a for a in re.split(r"[;,|]", e["alt_names"] or "") if a.strip()]:
+            ids.setdefault(_norm(n), e["entity_id"])
+    done = {"entities": 0, "relationships": 0, "places": 0, "links": 0, "types": 0}
+    aliases_of: dict[str, list[str]] = {}
+
+    for r in pl["entities"]:
+        alias = [a.strip() for a in re.split(r"[;,|]", r.get("aliases", "")) if a.strip()]
+        if r["action"] == "create":
+            eid = entity_ops.create_entity(conn, profile_id, r["name"], r["category_id"], ", ".join(alias) or None, r.get("description") or None)
+            done["entities"] += 1
+        else:
+            eid = r["entity_id"]
+            if alias:
+                entity_ops.add_aliases(conn, eid, alias)
+            if r.get("description") and not conn.execute("SELECT description FROM entities WHERE entity_id=?", (eid,)).fetchone()[0]:
+                entity_ops.update_entity(conn, eid, description=r["description"])
+        for n in [r["name"]] + alias:
+            ids.setdefault(_norm(n), eid)
+        aliases_of[eid] = [r["name"]] + alias
+        if r.get("wikidata_id"):
+            _set_wikidata(conn, eid, r["wikidata_id"].upper())
+
+    types = {_norm(t["name"]): t["type_id"] for t in db.get_relationship_types(conn, profile_id)}
+    for r in pl["relationships"]:
+        if r["action"] != "create":
+            continue
+        if _norm(r["type"]) not in types:
+            types[_norm(r["type"])] = db.save_relationship_type(conn, profile_id=profile_id, group_name="Imported", name=r["type"],
+                                                                description="", directed=1)
+            done["types"] += 1
+        db.save_relationship(conn, ids[_norm(r["source"])], ids[_norm(r["target"])], types[_norm(r["type"])], r.get("description") or "",
+                             doc_id=doc_ids[0] if len(doc_ids) == 1 else None, confidence=(r.get("confidence") or "").lower() or None)
+        done["relationships"] += 1
+
+    for r in pl["places"]:
+        if _norm(r["name"]) not in ids:
+            eid = entity_ops.create_entity(conn, profile_id, r["name"], r["category_id"], None, r.get("note") or None)
+            ids[_norm(r["name"])] = eid
+            aliases_of[eid] = [r["name"]]
+            done["entities"] += 1
+        eid = ids[_norm(r["name"])]
+        conn.execute("UPDATE entities SET latitude=?, longitude=? WHERE entity_id=?", (r["lat"], r["lon"], eid))
+        locations.add_geometry(conn, eid, locations.point(r["lat"], r["lon"]), role="site", source="Imported file", note=r.get("note") or None)
+        done["places"] += 1
+
+    pairs = sorted(((n, e) for e, ns in aliases_of.items() for n in ns), key=lambda p: len(p[0]), reverse=True)
+    for name, eid in pairs:                                   # longest first; spans already marked are not marked twice
+        for d in doc_ids:
+            done["links"] += corrections.link_occurrences(conn, d, eid, name, corrections.occurrences(conn, d, name))
+    return done
+
+
+def _set_wikidata(conn, entity_id: str, qid: str) -> None:
+    db.init_external_authorities(conn)
+    auth = conn.execute("SELECT authority_id FROM external_authorities WHERE lower(provider_name) LIKE 'wikidata%' LIMIT 1").fetchone()
+    if auth and not conn.execute("SELECT 1 FROM entity_identifiers WHERE entity_id=? AND external_identifier=?", (entity_id, qid)).fetchone():
+        db.add_entity_identifier(conn, entity_id, auth[0], qid, f"https://www.wikidata.org/entity/{qid}", None, "accepted")
+
+
+# ---------------------------------------------------------------- files out
+def export_workbook(conn, profile_id: int, template: bool = False) -> bytes:
+    """The current data (or a small example) in the layout `read_tables` reads."""
+    from openpyxl import Workbook
+    wb = Workbook()
+    wb.remove(wb.active)
+    ents = db.get_entities(conn, profile_id)
+    name_of = {e["entity_id"]: e["canonical_name"] for e in ents}
+    data = {"entities": [], "relationships": [], "places": []}
+    if template:
+        data["entities"] = [["ইছামতী", "River or hydrological feature", "ইছামতীর", "river on the border", "Q1234567"], ["বনগাঁ", "Place", "", "", ""]]
+        data["relationships"] = [["ইছামতী", "flows through", "বনগাঁ", "", "medium"]]
+        data["places"] = [["বনগাঁ", 23.04, 88.83, "approximate centre"]]
+    else:
+        cat = {c["category_id"]: c["name"] for c in db.get_categories(conn, profile_id)}
+        for e in ents:
+            data["entities"].append([e["canonical_name"], cat.get(e["category_id"], ""), e["alt_names"] or "", e["description"] or "", ""])
+            if e["latitude"] is not None and e["longitude"] is not None:
+                data["places"].append([e["canonical_name"], e["latitude"], e["longitude"], ""])
+        for r in conn.execute("""SELECT r.*, t.name AS type_name FROM relationships r JOIN relationship_types t ON t.type_id=r.type_id
+                                 WHERE r.deleted_at IS NULL"""):
+            if r["source_entity_id"] in name_of and r["target_entity_id"] in name_of:
+                data["relationships"].append([name_of[r["source_entity_id"]], r["type_name"], name_of[r["target_entity_id"]],
+                                              r["description"] or "", r["confidence"] or ""])
+    for kind, sheet in SHEETS.items():
+        ws = wb.create_sheet(sheet)
+        ws.append(COLUMNS[kind])
+        for row in data[kind]:
+            ws.append(row)
+        ws.freeze_panes = "A2"
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

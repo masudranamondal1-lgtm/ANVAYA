@@ -13,3 +13,4 @@ pyshp>=2.3
 tifffile>=2024.1
 imagecodecs>=2024.1
 pyproj>=3.6
+openpyxl>=3.1

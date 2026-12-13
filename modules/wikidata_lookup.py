@@ -214,3 +214,37 @@ def agrees(item: dict, suggested_category_name: str | None) -> bool:
     """True when the item's kind matches the suggested category (both mapped to the same colour key)."""
     from ui import tokens
     return bool(item.get("category_key")) and item["category_key"] == tokens.category_key(suggested_category_name)
+
+
+def enrich_candidates(conn, doc_id: str, categories) -> dict:
+    """Let the rule-based suggestions and Wikidata strengthen each other.
+    - A word whose top Wikidata item has the same kind as the rule-based category: its confidence rises by 0.15
+      (never above 1) and its method is marked '+ Wikidata'.
+    - A word the rules could not categorise gets the category of its top Wikidata item, if the profile has one.
+    Nothing is accepted; only the order and the suggestion change. Returns counts."""
+    from database import entity_ops
+    from ui import tokens
+    names = {c["category_id"]: c["name"] for c in categories}
+    by_key: dict[str, int] = {}
+    for cid, n in names.items():
+        by_key.setdefault(tokens.category_key(n), cid)
+    groups = entity_ops.pending_groups(conn, doc_id, 0.0)
+    cache = cached([g["surface_form"] for g in groups])
+    confirmed = categorised = 0
+    for g in groups:
+        items = useful_items(cache.get(g["surface_form"]) or {}) if g["surface_form"] in cache else []
+        if not items:
+            continue
+        top = items[0]
+        if g["category_id"] is not None and agrees(top, names.get(g["category_id"])):
+            conn.execute("""UPDATE entity_candidates SET confidence_score = MIN(1.0, COALESCE(confidence_score, 0) + 0.15),
+                            recognition_method = CASE WHEN COALESCE(recognition_method, '') LIKE '%Wikidata%' THEN recognition_method
+                                                      ELSE COALESCE(recognition_method, 'rules') || ' + Wikidata' END
+                            WHERE doc_id = ? AND surface_form = ? AND review_status = 'pending'""", (doc_id, g["surface_form"]))
+            confirmed += 1
+        elif g["category_id"] is None and top.get("category_key") in by_key:
+            conn.execute("""UPDATE entity_candidates SET suggested_category_id = ?, recognition_method = COALESCE(recognition_method, 'rules') || ' + Wikidata'
+                            WHERE doc_id = ? AND surface_form = ? AND review_status = 'pending' AND suggested_category_id IS NULL""",
+                         (by_key[top["category_key"]], doc_id, g["surface_form"]))
+            categorised += 1
+    return {"confirmed": confirmed, "categorised": categorised}

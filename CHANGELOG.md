@@ -1,5 +1,11 @@
 # Changelog
 
+## Bulk import, and rules + Wikidata together
+
+- Documents → Bulk import: one Excel file (sheets Entities, Relationships, Places) or CSV files with the same columns. A template and your current data can be downloaded in that layout, so a file can go out and come back. Choose a document, a whole corpus or a whole project; the file is checked first (unknown categories, missing names, bad coordinates, duplicates), the preview shows what would be created and where each name stands unmarked in the text, and nothing is saved until you press Import (all or nothing). Names and aliases are then marked in the text, longest first, never over an existing annotation.
+- Candidate Review: "Run recognition and Wikidata together" runs the rule-based recognition and the Wikidata lookup in one step. The two now confirm each other: a Wikidata item of the same kind raises a suggestion's confidence by 0.15 and marks it "+ Wikidata", and Wikidata can categorise a word the rules could not. Nothing is accepted automatically. The recognition panel is open by default.
+- New dependency: openpyxl (reads and writes .xlsx). Tests: `tests/test_bulk_import.py`.
+
 ## [1.2.0] - 2026-12-13
 
 ### Added

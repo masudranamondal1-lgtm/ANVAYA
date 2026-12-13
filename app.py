@@ -23,7 +23,7 @@ from modules.bengali_nlp import span_editor
 from ui import theme, components, decorations, settings_page, help_page, dashboard_page, reader_page, nav, spatial_view, network_view, export_page, text_analysis_page, layers_view, entity_catalogue, relationship_manager, review_queue, lexicon_page, place_data_tab
 from database import entity_ops, repair as data_repair, lexicon as lexicon_store
 from utils import app_settings, i18n, version as app_version
-from ui import bengali_text, tokens, corrections_view
+from ui import bengali_text, tokens, corrections_view, bulk_import_view
 from modules.bengali_nlp import variants as name_variants
 
 _FAVICON = Path(__file__).resolve().parent / "static" / "brand" / "anvaya-favicon.png"
@@ -304,7 +304,10 @@ def page_documents() -> None:
     corpus_options = {f"{c['name']} (Corpus {c['corpus_id']})": c["corpus_id"] for c in corpora}
     selected_corpus = st.selectbox(i18n.tr('Active Corpus'), list(corpus_options.keys()), key="documents_corpus")
     corpus_id = corpus_options[selected_corpus]
-    import_tab, manage_tab, corrections_tab = st.tabs([i18n.tr('Import Documents'), i18n.tr('Manage Documents'), i18n.tr('Corrections')])
+    import_tab, manage_tab, corrections_tab, bulk_tab = st.tabs([i18n.tr('Import Documents'), i18n.tr('Manage Documents'), i18n.tr('Corrections'), i18n.tr('Bulk import')])
+    with bulk_tab:
+        with db.get_connection() as conn:
+            bulk_import_view.render(get_active_profile(conn))
     with corrections_tab:
         with db.get_connection() as conn:
             corrections_view.documents_tab([dict(d) for d in db.list_documents(conn, corpus_id)])
@@ -755,14 +758,16 @@ def page_ai_review() -> None:
     category_map = {c["name"].lower(): c["category_id"] for c in categories}
     with top2.popover(t("review.filters"), width="stretch"):
         min_conf = st.slider(t("review.min_conf"), 0.0, 1.0, 0.7, 0.05, key="ai_review_min_conf", help=t("review.min_conf.help"))
-    with st.expander(t("review.run.title"), expanded=False):
+    with st.expander(t("review.run.title"), expanded=True):
+        st.caption(i18n.tr("Step 1 finds names with the built-in rules and your word lists; step 2 asks Wikidata about those words (only the words are sent). Together they confirm each other: matching kinds raise a suggestion's confidence, and Wikidata can categorise a word the rules could not."))
         st.checkbox(t("review.replace"), value=True, key="ai_review_replace_pending", help=t("review.replace.help"))
         auto = st.toggle(t("review.wd.auto"), value=bool(st.session_state.get("wikidata_autolookup", False)), key="ai_review_wd_auto",
                          help=t("review.wd.auto.help"))
         if auto != bool(st.session_state.get("wikidata_autolookup", False)):
             st.session_state["wikidata_autolookup"] = auto
             app_settings.save_from_session(st.session_state)
-        run = st.button(t("review.run"), type="primary", key="run_ai_recognition_v2")
+        run_both = st.button(i18n.tr("Run recognition and Wikidata together"), type="primary", key="run_ai_both")
+        run = st.button(t("review.run"), key="run_ai_recognition_v2") or run_both
     if run:
         progress = st.progress(0.0, text=t("review.run.preparing"))
         try:
@@ -780,14 +785,18 @@ def page_ai_review() -> None:
                 count = db.bulk_save_candidates(conn, found)
             progress.empty()
             st.session_state["ai_review_flash"] = t("review.run.done", count=count) + (" " + t("review.run.replaced", count=removed) if removed else "")
-            if st.session_state.get("wikidata_autolookup", False):
+            if run_both or st.session_state.get("wikidata_autolookup", False):
                 with db.get_connection() as conn:
                     words = [g["surface_form"] for g in entity_ops.pending_groups(conn, doc_id, 0.0)]
                 missing = [w for w in words if w not in wikidata_lookup.cached(words)]
+                flash = st.session_state["ai_review_flash"]
                 if missing:
-                    flash = st.session_state["ai_review_flash"]
                     review_queue.run_lookup(missing)
                     st.session_state["ai_review_flash"] = flash + " " + st.session_state.get("ai_review_flash", "")
+                else:
+                    with db.get_connection() as conn:
+                        got = wikidata_lookup.enrich_candidates(conn, doc_id, categories)
+                    st.session_state["ai_review_flash"] = flash + " " + i18n.tr("Wikidata confirmed {confirmed} rule-based suggestion(s) and categorised {categorised}.", **got)
             safe_rerun()
         except Exception as exc:
             if type(exc).__name__ in ("RerunException", "StopException"):

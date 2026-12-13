@@ -124,7 +124,14 @@ def run_lookup(words) -> None:
     bar = st.progress(0.0, text=t("review.wd.looking"))
     try:
         wikidata_lookup.lookup(words, progress=lambda d, n: bar.progress(d / n if n else 1.0, text=t("review.wd.looking")))
-        st.session_state["ai_review_flash"] = t("review.wd.done", count=i18n.num(len(words)))
+        enriched = {"confirmed": 0, "categorised": 0}
+        doc_id = st.session_state.get("selected_doc")
+        if doc_id:
+            with db.get_connection() as conn:
+                enriched = wikidata_lookup.enrich_candidates(conn, doc_id, db.get_categories(conn, st.session_state.get("active_profile_id")))
+        st.session_state["ai_review_flash"] = t("review.wd.done", count=i18n.num(len(words))) + (
+            " " + i18n.tr("Wikidata confirmed {confirmed} rule-based suggestion(s) and categorised {categorised}.", **enriched)
+            if enriched["confirmed"] or enriched["categorised"] else "")
     except Exception as exc:  # network errors are reported briefly, never fatal
         import logging
         logging.getLogger(__name__).warning("Wikidata lookup failed: %s", exc)
