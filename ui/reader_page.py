@@ -9,7 +9,7 @@ import streamlit as st
 from database import db, entity_ops
 from modules.bengali_nlp import variants as name_variants
 from ui import nav, components, reader_view, tokens, corrections_view
-from modules import spatial, corrections as corrections_lib
+from modules import spatial, figures, corrections as corrections_lib
 from utils import app_settings, i18n
 
 PAGE_SIZE = 25
@@ -122,6 +122,21 @@ def components_snippet(text: str, start: int, end: int) -> str:
     return bengali_text.snippet_html(text, start, end, width=120)
 
 
+def _page_image_buttons(doc_id, page, pages, passages, spans, labels) -> None:
+    """The page on screen as a PNG or JPEG (drawn here: the Reader's text sits in a component the browser cannot copy)."""
+    if not figures.available():
+        return
+    with db.get_connection() as conn:
+        title = (db.get_document(conn, doc_id) or {"title": doc_id})["title"]
+    sub = i18n.tr("{doc} · page {page} of {pages}", doc=doc_id, page=i18n.num(page), pages=i18n.num(pages))
+    c1, c2, _ = st.columns([1.3, 1.3, 4], vertical_alignment="center")
+    make = lambda fmt: figures.page_image(passages, spans, labels, title=title, subtitle=sub, fmt=fmt)
+    c1.download_button(i18n.tr("Page as PNG"), data=lambda: make("png"), file_name=f"anvaya_{doc_id}_page{page}.png", mime="image/png",
+                       key=f"rd_png_{doc_id}_{page}", icon=":material/image:", on_click="ignore", width="stretch")
+    c2.download_button(i18n.tr("Page as JPEG"), data=lambda: make("jpeg"), file_name=f"anvaya_{doc_id}_page{page}.jpg", mime="image/jpeg",
+                       key=f"rd_jpg_{doc_id}_{page}", icon=":material/photo:", on_click="ignore", width="stretch")
+
+
 def render() -> None:
     t = i18n.t
     components.page_header("reader")
@@ -210,6 +225,7 @@ def render() -> None:
                 "start": int(m["char_start"]), "end": int(m["char_end"]), "card": card, "eid": m["entity_id"], "place": place, "mid": m["mention_id"],
                 "colour": tokens.category_colour(m["category"], theme_name)})
 
+    _page_image_buttons(doc_id, int(page), pages, passages, spans, number_labels)
     events: dict = {}
     sel = reader_view.render(passages, spans, number_labels, theme_name=theme_name,
                              font_size=st.session_state.get("reading_font_size", 1.15),

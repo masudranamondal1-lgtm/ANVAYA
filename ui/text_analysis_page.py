@@ -8,7 +8,7 @@ import streamlit as st
 
 from database import db
 from modules import figures, text_analysis
-from ui import charts, components
+from ui import charts, components, dh_charts_view
 from utils import i18n
 
 _STATS = ("word_count", "unique_words", "sentence_count", "avg_sentence_length", "char_count", "char_count_no_whitespace")
@@ -93,7 +93,16 @@ def render(scoped_docs: list, stats_fn, freq_fn, ngram_fn) -> None:
     scope_note = t("ta.scope", count=i18n.num(len(scoped_docs)))
     st.caption(scope_note)
     note = t("chart.note", scope=", ".join(d["doc_id"] for d in scoped_docs[:6]) + ("…" if len(scoped_docs) > 6 else ""))
-    tabs = st.tabs([t("ta.tab.overview"), t("ta.tab.freq"), t("ta.tab.ngram"), t("ta.tab.kwic"), t("ta.tab.entities")])
+    tabs = st.tabs([t("ta.tab.overview"), t("ta.tab.freq"), t("ta.tab.ngram"), t("ta.tab.kwic"), t("ta.tab.entities"),
+                    i18n.tr("Word cloud"), i18n.tr("Words through the text"), i18n.tr("Entities together"), i18n.tr("Style map")])
+    with tabs[5]:
+        dh_charts_view.cloud(texts, note)
+    with tabs[6]:
+        dh_charts_view.words(texts, note)
+    with tabs[7]:
+        dh_charts_view.cooc([d["doc_id"] for d in scoped_docs], note)
+    with tabs[8]:
+        dh_charts_view.style(texts, note)
 
     with tabs[0]:
         stats = stats_fn(full_text)

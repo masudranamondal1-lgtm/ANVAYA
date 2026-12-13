@@ -33,7 +33,36 @@ def downloads(make, name: str, key: str, *, note: bool = True) -> None:
         c3.caption(t("chart.old_matplotlib"))
 
 
+def _altair_extra(chart: figures.Chart, theme_name) -> alt.Chart:
+    c = tokens.tokens(theme_name)
+    frame = pd.DataFrame(chart.rows)
+    ax = lambda: alt.Axis(labelColor=c["muted"], labelFont=FONT, titleColor=c["muted"], titleFont=FONT, domainColor=c["rule"],
+                          tickColor=c["rule"], gridColor=c["rule"], gridOpacity=0.5)
+    tip = [alt.Tooltip(f"{f}:{'Q' if pd.api.types.is_numeric_dtype(frame[f]) else 'N'}") for f in frame.columns]
+    colour = alt.value(c["accent"])
+    if chart.colour_field:
+        colour = alt.Color(f"{chart.colour_field}:N", scale=alt.Scale(range=figures.PALETTE), legend=alt.Legend(orient="top", title=None, labelFont=FONT, labelColor=c["text"]))
+    if chart.kind == "heat":
+        enc = alt.Chart(frame).mark_rect().encode(
+            x=alt.X(f"{chart.x}:N", sort=chart.order, title=chart.x_title, axis=alt.Axis(labelAngle=-50, labelColor=c["text"], labelFont=FONT, titleColor=c["muted"])),
+            y=alt.Y(f"{chart.y}:N", title=chart.y_title, axis=alt.Axis(labelColor=c["text"], labelFont=FONT, titleColor=c["muted"])),
+            color=alt.Color(f"{chart.value}:Q", scale=alt.Scale(scheme="yellowgreen"), legend=None), tooltip=tip)
+        height = max(260, 24 * frame[chart.y].nunique() + 60)
+    elif chart.kind == "line":
+        enc = alt.Chart(frame).mark_line(point=True, strokeWidth=2).encode(
+            x=alt.X(f"{chart.x}:N", sort=chart.order, title=chart.x_title, axis=alt.Axis(labelAngle=0, labelColor=c["muted"], labelFont=FONT, titleColor=c["muted"])),
+            y=alt.Y(f"{chart.y}:Q", title=chart.y_title, axis=ax()), color=colour, tooltip=tip)
+        height = 300
+    else:
+        enc = alt.Chart(frame).mark_circle(size=60, opacity=0.85).encode(
+            x=alt.X(f"{chart.x}:Q", title=chart.x_title, axis=ax()), y=alt.Y(f"{chart.y}:Q", title=chart.y_title, axis=ax()), color=colour, tooltip=tip)
+        height = 360
+    return enc.properties(height=height).configure_view(strokeWidth=0).configure(background="transparent", font=FONT)
+
+
 def _altair(chart: figures.Chart, theme_name) -> alt.Chart:
+    if chart.kind in ("line", "heat", "scatter"):
+        return _altair_extra(chart, theme_name)
     c = tokens.tokens(theme_name)
     frame = pd.DataFrame(chart.rows)
     axis_label = alt.Axis(labelColor=c["text"], labelFont=FONT, labelFontSize=12, labelLimit=240, labelPadding=6,

@@ -34,6 +34,12 @@ def test_every_chart_kind_renders(kind, fmt):
         chart = figures.Chart(kind, rows, x="n", y="label", colour_field="s", colours=COL)
     elif kind == "stacked_bar":
         chart = figures.Chart(kind, rows, x="label", y="n", colour_field="s", colours=COL)
+    elif kind == "heat":
+        chart = figures.Chart(kind, [{"a": a, "b": b, "v": i} for i, (a, b) in enumerate((x, y) for x in "ab" for y in "ab")], x="a", y="b", value="v")
+    elif kind == "line":
+        chart = figures.Chart(kind, [{"s": str(i), "v": i, "w": w} for i in range(1, 4) for w in "ab"], x="s", y="v", colour_field="w")
+    elif kind == "scatter":
+        chart = figures.Chart(kind, [{"x": i, "y": i * 2, "d": "p"} for i in range(5)], x="x", y="y", colour_field="d")
     else:
         chart = figures.Chart(kind, rows, x="pos", y="label", colour_field="s", colours=COL, x_max=100)
     im = _img(figures.render(chart, fmt), fmt)

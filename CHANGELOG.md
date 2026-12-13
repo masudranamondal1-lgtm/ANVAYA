@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased - Digital Humanities charts and page images
+- Text Analysis: four new tabs - word cloud, words through the text (where each word stands and how often it occurs, part by part), entities marked in the same paragraph (heat map) and a style map (principal components of frequent-word use). All download as PNG or JPEG.
+- Every page except the Reader has "Page as PNG / JPEG" buttons that save the whole page (made in the browser; html2canvas, MIT, kept in static/vendor).
+- Reader: "Page as PNG / JPEG" draws the current page with the marked names highlighted in their category colours.
+- No database changes. Deferred: word trees, Burrows's Delta, sentiment arcs, arc diagrams, stemmata, topic models, timelines.
+
 ## Bulk import, and rules + Wikidata together
 
 - Documents → Bulk import: one Excel file (sheets Entities, Relationships, Places) or CSV files with the same columns. A template and your current data can be downloaded in that layout, so a file can go out and come back. Choose a document, a whole corpus or a whole project; the file is checked first (unknown categories, missing names, bad coordinates, duplicates), the preview shows what would be created and where each name stands unmarked in the text, and nothing is saved until you press Import (all or nothing). Names and aliases are then marked in the text, longest first, never over an existing annotation.

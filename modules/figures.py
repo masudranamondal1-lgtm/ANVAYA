@@ -16,7 +16,7 @@ FONT_DIR = Path(__file__).resolve().parent.parent / "static" / "fonts"
 FONT = "ANVAYA Chart"
 INK, MUTED, RULE, ACCENT = "#24211C", "#6B6559", "#DDD6C8", "#2F6B55"
 FORMATS = {"png": "image/png", "jpeg": "image/jpeg", "svg": "image/svg+xml", "pdf": "application/pdf"}
-KINDS = ("barh", "bar", "stacked_barh", "stacked_bar", "strip")
+KINDS = ("barh", "bar", "stacked_barh", "stacked_bar", "strip", "line", "heat", "scatter")
 _ready = False
 
 
@@ -38,6 +38,7 @@ class Chart:
     order: list | None = None                        # category order on the label axis
     colour: str = ACCENT                             # single-series colour
     x_max: float | None = None                       # fixed scale end (strip charts: text length)
+    value: str | None = None                         # heat maps: the field holding the cell value
     by_category: bool = False                        # colour_field holds entity categories (screen colours follow the theme)
 
     def __post_init__(self):
@@ -122,7 +123,98 @@ def _label(chart: Chart, value):
     return chart.labels.get(value, value)
 
 
+PALETTE = ["#2F6B55", "#B5532D", "#3E5C9A", "#8A5A9E", "#B08A1E", "#2A7F8E", "#9C3B52", "#6B6559"]
+
+
+def _render_extra(chart: Chart, fmt: str, dpi: int) -> bytes:
+    """Line charts (trends), heat maps (matrices) and scatter plots (maps of similarity)."""
+    plt = _setup()
+    rows = chart.rows
+    series = list(dict.fromkeys(r[chart.colour_field] for r in rows)) if chart.colour_field else []
+    colour = lambda s: chart.colours.get(s) or PALETTE[series.index(s) % len(PALETTE)]
+    if chart.kind == "heat":
+        xs = chart.order or list(dict.fromkeys(r[chart.x] for r in rows))
+        ys = list(dict.fromkeys(r[chart.y] for r in rows))
+        grid = [[0.0] * len(xs) for _ in ys]
+        for r in rows:
+            grid[ys.index(r[chart.y])][xs.index(r[chart.x])] = r[chart.value]
+        side = max(len(xs), len(ys))
+        fig, ax = plt.subplots(figsize=(9, min(11, max(5.0, 0.38 * len(ys) + 2.6))))
+        im = ax.imshow(grid, cmap="YlGn", aspect="auto")
+        ax.set_xticks(range(len(xs)), [str(x) for x in xs], rotation=60, ha="right", fontsize=8.5)
+        ax.set_yticks(range(len(ys)), [str(y) for y in ys], fontsize=8.5)
+        if side <= 16:
+            top = max(max(r) for r in grid) or 1
+            for i, row in enumerate(grid):
+                for j, v in enumerate(row):
+                    if v:
+                        ax.text(j, i, _num(v), ha="center", va="center", fontsize=8, color="white" if v > top * 0.6 else INK)
+        fig.colorbar(im, ax=ax, fraction=0.03, pad=0.02)
+        for s in ax.spines.values():
+            s.set_visible(False)
+    else:
+        fig, ax = plt.subplots(figsize=(9, 5.2))
+        ax.grid(color=RULE, linewidth=0.6)
+        ax.set_axisbelow(True)
+        cats = chart.order or list(dict.fromkeys(r[chart.x] for r in rows)) if chart.kind == "line" else None
+        for s in (series or [None]):
+            pts = [r for r in rows if s is None or r[chart.colour_field] == s]
+            kw = dict(color=colour(s) if s is not None else chart.colour, label=_label(chart, s) if s is not None else None)
+            if chart.kind == "line":
+                by = {r[chart.x]: r[chart.y] for r in pts}
+                ax.plot(range(len(cats)), [by.get(c, 0) for c in cats], marker="o", markersize=4, linewidth=1.8, **kw)
+            else:
+                ax.scatter([r[chart.x] for r in pts], [r[chart.y] for r in pts], s=34, alpha=0.85, **kw)
+        if chart.kind == "line":
+            _x_categories(ax, cats)
+        if series:
+            _legend(ax, len(series))
+    if chart.x_title is not None:
+        ax.set_xlabel(chart.x_title)
+    if chart.y_title is not None:
+        ax.set_ylabel(chart.y_title)
+    ax.tick_params(length=0)
+    return _finish(fig, ax, chart.title, chart.subtitle, chart.note, fmt, dpi)
+
+
+def word_cloud(pairs, *, title: str = "", subtitle: str = "", note: str = "", fmt: str = "png", dpi: int = 200, limit: int = 70) -> bytes:
+    """Words sized by frequency, placed on a spiral so none overlap. pairs: (word, count), most frequent first."""
+    import math
+    plt = _setup()
+    pairs = [(w, n) for w, n in pairs if n > 0][:limit]
+    fig, ax = plt.subplots(figsize=(9, 6))
+    W, H = 900, 600
+    ax.set_xlim(0, W)
+    ax.set_ylim(H, 0)
+    ax.axis("off")
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    top = pairs[0][1] if pairs else 1
+    placed: list[tuple[float, float, float, float]] = []
+    for i, (word, n) in enumerate(pairs):
+        size = 11 + 40 * math.sqrt(n / top)
+        text = ax.text(W / 2, H / 2, word, fontsize=size, ha="center", va="center", color=PALETTE[i % len(PALETTE)],
+                       fontweight="semibold" if i < 8 else "normal")
+        for step in range(900):
+            r = 3.2 * math.sqrt(step) * 3.0
+            ang = step * 0.55
+            x, y = W / 2 + r * 1.35 * math.cos(ang), H / 2 + r * math.sin(ang)
+            text.set_position((x, y))
+            b = text.get_window_extent(renderer).transformed(ax.transData.inverted())
+            box = (min(b.x0, b.x1) - 3, min(b.y0, b.y1) - 3, max(b.x0, b.x1) + 3, max(b.y0, b.y1) + 3)
+            if box[0] < 0 or box[2] > W or box[1] < 0 or box[3] > H:
+                continue
+            if all(box[2] < p[0] or box[0] > p[2] or box[3] < p[1] or box[1] > p[3] for p in placed):
+                placed.append(box)
+                break
+        else:
+            text.remove()
+    return _finish(fig, ax, title, subtitle, note, fmt, dpi)
+
+
 def render(chart: Chart, fmt: str = "png", dpi: int = 200) -> bytes:
+    if chart.kind in ("line", "heat", "scatter"):
+        return _render_extra(chart, fmt, dpi)
     plt = _setup()
     rows = chart.rows
     if chart.kind in ("barh", "stacked_barh", "strip"):
@@ -471,3 +563,76 @@ def network_image(nodes: dict, edges: list, *, colours: dict, mode: str = "toget
         handles = [Line2D([0], [0], marker="o", linestyle="", markersize=8, color=c, label=l) for l, c in legend_labels.items()]
         ax.legend(handles=handles, frameon=False, fontsize=9, loc="lower center", bbox_to_anchor=(0.5, -0.06), ncol=min(len(handles), 5))
     return _finish(fig, ax, title, subtitle, note, fmt, dpi)
+
+
+def page_image(passages: list[dict], spans: dict, numbers: dict, *, title: str = "", subtitle: str = "", fmt: str = "png",
+               dpi: int = 160, size: float = 11.5) -> bytes:
+    """The Reader page as an image: headings, paragraphs and the marked names highlighted in their category colours.
+    passages: dicts with passage_id, passage_type, plain_text; spans: passage_id -> [{start, end, colour}]."""
+    from matplotlib.patches import Rectangle
+    plt = _setup()
+    W, M, base = 820, 56, 100                                     # width, margin, figure dpi while laying out
+    probe = plt.figure(figsize=(1, 1), dpi=base)
+    renderer = probe.canvas.get_renderer()
+    cache: dict = {}
+
+    def width(text, pt, weight):
+        key = (text, pt, weight)
+        if key not in cache:
+            t = probe.text(0, 0, text, fontsize=pt, fontweight=weight)
+            cache[key] = t.get_window_extent(renderer).width
+            t.remove()
+        return cache[key]
+
+    lines: list[tuple] = []                                      # (x, y, text, colour|None, pt, weight)
+    y = 150.0
+    for p in passages:
+        text = p.get("plain_text") or ""
+        heading = p.get("passage_type") == "heading"
+        pt, weight = (size + 4, "semibold") if heading else (size, "normal")
+        lh = pt * base / 72 * 1.75
+        colour_at = [None] * len(text)
+        for s in sorted(spans.get(p["passage_id"], []), key=lambda s: s["start"]):
+            for i in range(max(0, s["start"]), min(len(text), s["end"])):
+                colour_at[i] = colour_at[i] or s["colour"]
+        label = numbers.get(p["passage_id"])
+        if label and not heading:
+            lines.append((8, y, str(label), None, 8, "normal"))
+        x, first = float(M), True
+        i = 0
+        gap = pt * base / 72 * 0.3
+        while i < len(text):
+            if text[i].isspace():
+                if text[i] == "\n":
+                    x, y = float(M), y + lh
+                else:
+                    x += gap
+                i += 1
+                continue
+            j = i
+            while j < len(text) and not text[j].isspace() and colour_at[j] == colour_at[i]:
+                j += 1
+            chunk = text[i:j]
+            w = width(chunk, pt, weight)
+            if x + w > W - M and x > M:
+                x, y = float(M), y + lh
+            lines.append((x, y, chunk, colour_at[i], pt, weight))
+            x += w
+            i = j
+        y += lh * (1.15 if heading else 1.0) + (pt * base / 72 * 0.55)
+    plt.close(probe)
+    H = int(y + 70)
+    fig = plt.figure(figsize=(W / base, H / base), dpi=base)
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_xlim(0, W)
+    ax.set_ylim(H, 0)
+    ax.axis("off")
+    ax.text(M, 40, title, fontsize=15, fontweight="semibold", color=INK, va="top")
+    ax.text(M, 82, subtitle, fontsize=9.5, color=MUTED, va="top")
+    ax.plot([M, W - M], [118, 118], color=RULE, linewidth=0.8)
+    for x, yy, txt, col, pt, weight in lines:
+        if col:
+            ax.add_patch(Rectangle((x - 1, yy - 1), width(txt, pt, weight) + 2, pt * base / 72 * 1.5, facecolor=col, alpha=0.28, linewidth=0))
+        ax.text(x, yy, txt, fontsize=pt, fontweight=weight, color=MUTED if pt == 8 else INK, va="top")
+    ax.text(M, H - 30, f"ANVAYA · {date.today().isoformat()}", fontsize=8, color=MUTED, va="bottom")
+    return save(fig, fmt, dpi)
