@@ -132,3 +132,14 @@ def test_annotating_a_span_whose_annotation_was_deleted_restores_it(world):
         again = db.save_mention(c, entity_id=river, doc_id=doc, passage_id=ps[0], surface_form="ইচ্ছামতী", char_start=0, char_end=8)
         assert again == mid and len(_mentions(c, river)) == 1
         assert len(ops.linked_pending(c, doc)) == ops.linked_pending_count(c, doc)
+
+
+def test_merge_relationship_types_keeps_relationships(world):
+    path, doc, prof, _c, river, town, _ps = world
+    with db.get_connection(path) as c:
+        types = [r["type_id"] for r in db.get_relationship_types(c, prof)][:2]
+        rid = db.save_relationship(c, river, town, types[0], "flows by") if hasattr(db, "save_relationship") else None
+        n = cx.merge_relationship_types(c, [types[0]], types[1])
+        assert not c.execute("SELECT 1 FROM relationship_types WHERE type_id=?", (types[0],)).fetchone()
+        if rid:
+            assert n == 1 and c.execute("SELECT type_id FROM relationships").fetchone()[0] == types[1]

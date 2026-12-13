@@ -1147,6 +1147,7 @@ def page_taxonomy_manager() -> None:
         with db.get_connection() as conn:
             categories = db.get_categories(conn, profile_id)
         cmap = {c["name"]: c["category_id"] for c in categories}
+        corrections_view.category_editor(profile_id)
         with st.form("taxonomy_add_category"):
             name = st.text_input(i18n.tr('Category name'))
             desc = st.text_input(i18n.tr('Description'))
@@ -1156,12 +1157,12 @@ def page_taxonomy_manager() -> None:
             with db.get_connection() as conn:
                 db.save_category(conn, profile_id=profile_id, name=name.strip(), description=desc.strip(), parent_id=cmap.get(parent))
             safe_rerun()
-        corrections_view.category_editor(profile_id)
         if categories:
             st.dataframe(pd.DataFrame([dict(c) for c in categories]), hide_index=True, width="stretch")
     with rel_tab:
         with db.get_connection() as conn:
             rtypes = db.get_relationship_types(conn, profile_id)
+        corrections_view.relationship_type_editor(profile_id)
         with st.form("taxonomy_add_relation_type"):
             name = st.text_input(i18n.tr('Relationship type name'))
             group = st.text_input(i18n.tr('Group'), value="General")

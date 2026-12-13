@@ -132,6 +132,17 @@ def merge_categories(conn, source_ids, target_id: int) -> int:
     return moved
 
 
+def merge_relationship_types(conn, source_ids, target_id: int) -> int:
+    """Move every relationship of the source types to the target type, then remove the sources."""
+    moved = 0
+    for sid in [s for s in source_ids if s != target_id]:
+        moved += conn.execute("UPDATE relationships SET type_id=? WHERE type_id=?", (target_id, sid)).rowcount
+        name = conn.execute("SELECT name FROM relationship_types WHERE type_id=?", (sid,)).fetchone()
+        conn.execute("DELETE FROM relationship_types WHERE type_id=?", (sid,))
+        db.log_audit(conn, "relationship_types", str(sid), "merged", name["name"] if name else None, str(target_id))
+    return moved
+
+
 # ---------------------------------------------------------------- Wikidata rejections
 def reject_wikidata(pairs, everywhere: bool = False, db_path=None) -> int:
     """pairs: (word, qid). Removes the refused items from the local Wikidata cache, so they are not

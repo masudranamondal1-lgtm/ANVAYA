@@ -224,7 +224,7 @@ def category_editor(profile_id: int) -> None:
     if not cats:
         return
     by_id = {c["category_id"]: c for c in cats}
-    with st.expander(tr("Rename, merge or remove categories")):
+    with st.expander("✎ " + tr("Rename, merge or remove categories"), expanded=True):
         cid = st.selectbox(tr("Category"), list(by_id), key="cx_cat", format_func=lambda x: f"{by_id[x]['name']} ({by_id[x]['entities']})")
         c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
         name = c1.text_input(tr("New name"), value=by_id[cid]["name"], key=f"cx_cat_name_{cid}")
@@ -288,3 +288,42 @@ def catalogue_editor(profile_id: int, categories, entity_ids) -> None:
                 st.rerun()
             except ValueError as exc:
                 st.error(str(exc))
+
+
+# ---------------------------------------------------------------- Taxonomy → relationship types
+def relationship_type_editor(profile_id: int) -> None:
+    with db.get_connection() as conn:
+        types = [dict(r) for r in conn.execute("""SELECT t.*, (SELECT COUNT(*) FROM relationships r WHERE r.type_id=t.type_id
+                                                   AND r.deleted_at IS NULL) AS used FROM relationship_types t WHERE t.profile_id=? ORDER BY t.name""",
+                                                (profile_id,))]
+    if not types:
+        return
+    by_id = {r["type_id"]: r for r in types}
+    with st.expander("✎ " + tr("Edit, merge or remove relationship types"), expanded=True):
+        tid = st.selectbox(tr("Relationship type"), list(by_id), key="cx_rt", format_func=lambda x: f"{by_id[x]['name']} ({by_id[x]['used']})")
+        cur = by_id[tid]
+        c1, c2 = st.columns(2)
+        name = c1.text_input(tr("New name"), value=cur["name"], key=f"cx_rt_name_{tid}")
+        group = c2.text_input(tr("Group"), value=cur["group_name"] or "General", key=f"cx_rt_group_{tid}")
+        desc = st.text_input(tr("Description"), value=cur["description"] or "", key=f"cx_rt_desc_{tid}")
+        directed = st.checkbox(tr("Directed"), value=bool(cur["directed"]), key=f"cx_rt_dir_{tid}")
+        changed = (name.strip(), group.strip(), desc.strip(), int(directed)) != (cur["name"], cur["group_name"] or "General", cur["description"] or "", cur["directed"])
+        if st.button(tr("Save changes"), type="primary", key="cx_rt_save", disabled=not changed):
+            try:
+                with db.get_connection() as conn:
+                    if conn.execute("SELECT 1 FROM relationship_types WHERE profile_id=? AND name=? AND type_id<>?", (profile_id, name.strip(), tid)).fetchone():
+                        raise ValueError(tr("Another type already has this name; merge them instead."))
+                    entity_ops.update_relationship_type(conn, tid, name=name, description=desc.strip(), directed=directed, group_name=group.strip())
+                st.rerun()
+            except ValueError as exc:
+                st.error(str(exc))
+        others = [x for x in by_id if x != tid]
+        if others:
+            target = st.selectbox(tr("Move its relationships into"), others, key="cx_rt_target", format_func=lambda x: by_id[x]["name"])
+            sure = st.checkbox(tr("Merge '{a}' into '{b}' and remove '{a}'. The relationships themselves are kept.",
+                                  a=cur["name"], b=by_id[target]["name"]), key="cx_rt_sure")
+            if st.button(tr("Merge and remove"), key="cx_rt_merge", disabled=not sure):
+                with db.get_connection() as conn:
+                    n = cx.merge_relationship_types(conn, [tid], target)
+                st.success(tr("{count} relationships moved.", count=n))
+                st.rerun()
