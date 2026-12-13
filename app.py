@@ -23,7 +23,7 @@ from modules.bengali_nlp import span_editor
 from ui import theme, components, decorations, settings_page, help_page, dashboard_page, reader_page, nav, spatial_view, network_view, export_page, text_analysis_page, layers_view, entity_catalogue, relationship_manager, review_queue, lexicon_page, place_data_tab
 from database import entity_ops, repair as data_repair, lexicon as lexicon_store
 from utils import app_settings, i18n, version as app_version
-from ui import bengali_text, tokens
+from ui import bengali_text, tokens, corrections_view
 from modules.bengali_nlp import variants as name_variants
 
 _FAVICON = Path(__file__).resolve().parent / "static" / "brand" / "anvaya-favicon.png"
@@ -304,7 +304,10 @@ def page_documents() -> None:
     corpus_options = {f"{c['name']} (Corpus {c['corpus_id']})": c["corpus_id"] for c in corpora}
     selected_corpus = st.selectbox(i18n.tr('Active Corpus'), list(corpus_options.keys()), key="documents_corpus")
     corpus_id = corpus_options[selected_corpus]
-    import_tab, manage_tab = st.tabs([i18n.tr('Import Documents'), i18n.tr('Manage Documents')])
+    import_tab, manage_tab, corrections_tab = st.tabs([i18n.tr('Import Documents'), i18n.tr('Manage Documents'), i18n.tr('Corrections')])
+    with corrections_tab:
+        with db.get_connection() as conn:
+            corrections_view.documents_tab([dict(d) for d in db.list_documents(conn, corpus_id)])
     with import_tab:
         uploaded_files = st.file_uploader(i18n.tr('Upload Markdown or plain-text files'), type=["md", "markdown", "txt"], accept_multiple_files=True, key="document_upload")
         if not uploaded_files:
@@ -1149,6 +1152,7 @@ def page_taxonomy_manager() -> None:
             with db.get_connection() as conn:
                 db.save_category(conn, profile_id=profile_id, name=name.strip(), description=desc.strip(), parent_id=cmap.get(parent))
             safe_rerun()
+        corrections_view.category_editor(profile_id)
         if categories:
             st.dataframe(pd.DataFrame([dict(c) for c in categories]), hide_index=True, width="stretch")
     with rel_tab:

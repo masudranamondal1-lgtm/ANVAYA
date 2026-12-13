@@ -1,5 +1,15 @@
 # Changelog
 
+## Stage 8 — Corrections (anvaya-corrections)
+
+- Annotate once: when a name is annotated in the Reader, the same name elsewhere in the document is offered (with a preview, each occurrence can be left out) and marked in one step; case endings after the name are allowed.
+- Fix where you read: clicking an annotation in the Reader opens a small editor to change its span, point it at another entity, or delete it (optionally never suggesting the word again). Places keep a "Show on map" button there.
+- Categories (Taxonomy → Entity Categories → Rename, merge or remove categories): rename a category, or merge it into another and remove it; entities keep their annotations, relationships and identifiers, and candidates, attributes, sub-categories and lexicon entries follow.
+- Wikidata: in Candidate Review, tick "Reject" on any number of suggestions and refuse them for good, for those words or for every word; refused items are removed from the local Wikidata cache; nothing about them is recorded in the database.
+- Scholarly text corrections: select text in the Reader → "Correct the text" (a word, a phrase, or the whole paragraph) or "Comment". Every correction needs a kind (OCR error, typographical error, spelling normalised, editorial emendation, restored reading, other) and a stated reason. Corrections can be made only here, everywhere in the document, or everywhere in the corpus (e.g. ইচ্ছামতী → ইছামতী). Documents → Corrections lists them with undo and redo (singly or a whole bulk correction), finds and replaces with a preview, lists comments, and downloads both as CSV. Annotations, candidates and comments move with the text; a change that would cut across an annotation is refused. The imported source text is never altered, so the original reading stays recoverable.
+- New tables, created on first use (no existing table is changed): `text_edits`, `text_comments`.
+- Tests: `tests/test_corrections.py`; the version test now accepts any version number.
+
 ## Stage 7c — Rasters and map views (anvaya-rasters-views)
 
 - Rasters (Spatial Analysis → Layers → Add a raster or a scanned map): GeoTIFFs in any EPSG coordinate system (UTM and others are re-projected), single-band or multi-band, continuous or thematic, multispectral and hyperspectral; a zip with an image and its world file (.pgw, .jgw, .tfw, with an optional .prj); or a scanned map (PNG, JPEG, TIFF) placed by the longitude and latitude of its edges. Read locally with tifffile, imagecodecs and pyproj (new requirements); the original file is kept in `anvaya_media/rasters`. Shown as: continuous values with a colour ramp and optional hill-shading; classes with editable names and colours; a colour composite of any three bands; or a normalised-difference index of two bands (the NDVI with near-infrared and red). No-data values are transparent. Each raster records its period, licence and attribution like other layers, is drawn under the vector layers on the map and in printed maps, and can be downloaded as the original file. Limits: 600 MB decoded; display grids of at most 1,600 pixels a side.

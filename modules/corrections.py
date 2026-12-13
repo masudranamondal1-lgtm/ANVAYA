@@ -1,0 +1,348 @@
+"""Corrections: control over what has already been found and over the text itself.
+
+- occurrences / link_occurrences: annotate once, mark the same name elsewhere in the document.
+- set_mention_span: fix the span of an annotation where it is read.
+- rename / merge / delete categories without losing the entities in them.
+- Wikidata rejections: a refused item is removed from the local lookup cache (not recorded).
+- Scholarly text edits and comments: each with a kind and a stated reason, kept as data,
+  reversible (undo / redo), single or in bulk across a document or the corpus. Annotation,
+  candidate and comment offsets in the passage follow the change.
+
+Tables (created on first use, nothing existing is altered): text_edits, text_comments.
+"""
+from __future__ import annotations
+
+import re
+import uuid
+
+from database import db
+
+EDIT_KINDS = ("ocr", "typo", "normalise", "emend", "restore", "other")
+_LETTER = re.compile(r"[\wঀ-৿]")
+
+
+def ensure_tables(conn) -> None:
+    conn.executescript("""
+    CREATE TABLE IF NOT EXISTS text_edits (edit_id INTEGER PRIMARY KEY AUTOINCREMENT, batch_id TEXT, doc_id TEXT NOT NULL,
+        passage_id TEXT NOT NULL, char_start INTEGER NOT NULL, old_text TEXT NOT NULL, new_text TEXT NOT NULL,
+        kind TEXT NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL, undone_at TEXT);
+    CREATE TABLE IF NOT EXISTS text_comments (comment_id INTEGER PRIMARY KEY AUTOINCREMENT, doc_id TEXT NOT NULL,
+        passage_id TEXT NOT NULL, char_start INTEGER NOT NULL, char_end INTEGER NOT NULL, quoted TEXT NOT NULL,
+        body TEXT NOT NULL, reason TEXT, created_at TEXT NOT NULL, deleted_at TEXT);
+    """)
+
+
+# ---------------------------------------------------------------- annotate once
+def _bounded(text: str, s: int, e: int) -> bool:
+    """A match starts a word; it may end inside one (Bengali case endings follow the name)."""
+    return s == 0 or not _LETTER.match(text[s - 1])
+
+
+def occurrences(conn, doc_id: str, surface: str, entity_id: str | None = None) -> list[dict]:
+    """Other places in the document where `surface` begins a word and is not yet annotated
+    (for this entity, or for any entity if entity_id is None)."""
+    surface = (surface or "").strip()
+    if not surface:
+        return []
+    taken = {}
+    for m in conn.execute("SELECT passage_id, char_start, char_end, entity_id FROM mentions WHERE doc_id=? AND deleted_at IS NULL", (doc_id,)):
+        taken.setdefault(m["passage_id"], []).append((m["char_start"], m["char_end"], m["entity_id"]))
+    out = []
+    for p in conn.execute("SELECT passage_id, plain_text FROM passages WHERE doc_id=? ORDER BY sequence", (doc_id,)):
+        text = p["plain_text"] or ""
+        i = text.find(surface)
+        while i >= 0:
+            e = i + len(surface)
+            busy = any(s0 is not None and s0 < e and i < e0 for s0, e0, _x in taken.get(p["passage_id"], []))
+            if _bounded(text, i, e) and not busy:
+                out.append({"passage_id": p["passage_id"], "start": i, "end": e,
+                            "context": text[max(0, i - 40):i] + "【" + surface + "】" + text[e:e + 40]})
+            i = text.find(surface, i + 1)
+    return out
+
+
+def link_occurrences(conn, doc_id: str, entity_id: str, surface: str, chosen: list[dict]) -> int:
+    n = 0
+    for o in chosen:
+        try:
+            db.save_mention(conn, entity_id=entity_id, doc_id=doc_id, passage_id=o["passage_id"], surface_form=surface,
+                            char_start=o["start"], char_end=o["end"], note="Marked with 'same name elsewhere'")
+            n += 1
+        except (db.DuplicateMentionError, db.OffsetValidationError):
+            continue
+        conn.execute("""UPDATE entity_candidates SET review_status='accepted' WHERE passage_id=? AND char_start=? AND char_end=?
+                        AND review_status='pending'""", (o["passage_id"], o["start"], o["end"]))
+    return n
+
+
+# ---------------------------------------------------------------- fix an annotation in place
+def set_mention_span(conn, mention_id: str, start: int, end: int) -> str:
+    m = conn.execute("SELECT m.*, p.plain_text FROM mentions m JOIN passages p ON p.passage_id=m.passage_id WHERE m.mention_id=?",
+                     (mention_id,)).fetchone()
+    if not m:
+        raise ValueError("Annotation not found.")
+    text = m["plain_text"]
+    if not (0 <= start < end <= len(text)):
+        raise db.OffsetValidationError("Offsets out of bounds.")
+    surface = text[start:end]
+    if surface != surface.strip():
+        raise ValueError("The span begins or ends with a space.")
+    conn.execute("UPDATE mentions SET char_start=?, char_end=?, surface_form=? WHERE mention_id=?", (start, end, surface, mention_id))
+    db.log_audit(conn, "mentions", mention_id, "span_changed", f"{m['char_start']}-{m['char_end']} {m['surface_form']}",
+                 f"{start}-{end} {surface}")
+    return surface
+
+
+# ---------------------------------------------------------------- categories
+def category_usage(conn, profile_id: int) -> list[dict]:
+    return [dict(r) for r in conn.execute("""
+        SELECT c.category_id, c.name, c.description, c.parent_id,
+               (SELECT COUNT(*) FROM entities e WHERE e.category_id=c.category_id AND e.deleted_at IS NULL) AS entities
+        FROM entity_categories c WHERE c.profile_id=? ORDER BY c.name""", (profile_id,))]
+
+
+def rename_category(conn, category_id: int, name: str, description: str | None = None) -> None:
+    name = (name or "").strip()
+    if not name:
+        raise ValueError("A name is needed.")
+    old = conn.execute("SELECT name, profile_id FROM entity_categories WHERE category_id=?", (category_id,)).fetchone()
+    clash = conn.execute("SELECT 1 FROM entity_categories WHERE profile_id=? AND name=? AND category_id<>?",
+                         (old["profile_id"], name, category_id)).fetchone()
+    if clash:
+        raise ValueError("Another category already has this name; merge them instead.")
+    conn.execute("UPDATE entity_categories SET name=?, description=COALESCE(?, description) WHERE category_id=?",
+                 (name, description, category_id))
+    db.log_audit(conn, "entity_categories", str(category_id), "renamed", old["name"], name)
+
+
+def merge_categories(conn, source_ids, target_id: int) -> int:
+    """Move everything in the source categories into the target, then remove the sources.
+    Entities keep their mentions, relationships and identifiers. Returns entities moved."""
+    moved = 0
+    for sid in [s for s in source_ids if s != target_id]:
+        moved += conn.execute("UPDATE entities SET category_id=? WHERE category_id=?", (target_id, sid)).rowcount
+        conn.execute("UPDATE entity_candidates SET suggested_category_id=? WHERE suggested_category_id=?", (target_id, sid))
+        conn.execute("UPDATE attribute_definitions SET category_id=? WHERE category_id=?", (target_id, sid))
+        conn.execute("UPDATE entity_categories SET parent_id=? WHERE parent_id=?", (target_id, sid))
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE name='lexicon_entries'").fetchone():
+            conn.execute("UPDATE lexicon_entries SET category_id=? WHERE category_id=?", (target_id, sid))
+        name = conn.execute("SELECT name FROM entity_categories WHERE category_id=?", (sid,)).fetchone()
+        conn.execute("DELETE FROM entity_categories WHERE category_id=?", (sid,))
+        db.log_audit(conn, "entity_categories", str(sid), "merged", name["name"] if name else None, str(target_id))
+    return moved
+
+
+# ---------------------------------------------------------------- Wikidata rejections
+def reject_wikidata(pairs, everywhere: bool = False, db_path=None) -> int:
+    """pairs: (word, qid). Removes the refused items from the local Wikidata cache, so they are not
+    suggested again. Nothing is recorded in the database. everywhere=True removes them for every word."""
+    from modules import wikidata_lookup
+    cache = wikidata_lookup.load_cache(db_path)
+    qids = {q for _w, q in pairs}
+    n = 0
+    for word, entry in cache.items():
+        refused = qids if everywhere else {q for w, q in pairs if w == word}
+        if refused and entry.get("items"):
+            keep = [it for it in entry["items"] if it.get("qid") not in refused]
+            n += len(entry["items"]) - len(keep)
+            entry["items"] = keep
+    wikidata_lookup.save_cache(cache, db_path)
+    return n
+
+
+# ---------------------------------------------------------------- text edits
+def _shift(conn, passage_id: str, at: int, old_end: int, delta: int, skip_edit: int | None = None) -> None:
+    """Move offsets after a change of [at, old_end) that changed the length by delta.
+    Spans that contain the change grow or shrink; spans that cut across it are refused earlier."""
+    insertion = at == old_end
+    for table in ("mentions", "entity_candidates", "text_comments"):
+        conn.execute(f"""UPDATE {table} SET char_end=char_end+? WHERE passage_id=? AND char_start<=? AND char_end>=?
+                         AND char_start<? AND NOT (? AND char_end=?)""", (delta, passage_id, at, old_end, old_end, insertion, at))
+        conn.execute(f"UPDATE {table} SET char_start=char_start+?, char_end=char_end+? WHERE passage_id=? AND char_start>=?",
+                     (delta, delta, passage_id, old_end))
+    conn.execute("UPDATE text_edits SET char_start=char_start+? WHERE passage_id=? AND char_start>=? AND edit_id<>?",
+                 (delta, passage_id, old_end, skip_edit or -1))
+
+
+def _cutting(conn, passage_id: str, s: int, e: int) -> list[str]:
+    """Annotations whose span partly overlaps [s, e) (neither inside nor containing it)."""
+    rows = conn.execute("""SELECT surface_form FROM mentions WHERE passage_id=? AND deleted_at IS NULL
+                           AND char_start < ? AND char_end > ? AND NOT (char_start <= ? AND char_end >= ?)
+                           AND NOT (char_start >= ? AND char_end <= ?)""", (passage_id, e, s, s, e, s, e)).fetchall()
+    return [r["surface_form"] for r in rows]
+
+
+def _replace(conn, passage_id: str, start: int, old: str, new: str, edit_id: int | None = None) -> None:
+    p = conn.execute("SELECT * FROM passages WHERE passage_id=?", (passage_id,)).fetchone()
+    text = p["plain_text"]
+    if text[start:start + len(old)] != old:
+        raise ValueError("The text has changed at this place; this edit cannot be applied or reversed here.")
+    cut = _cutting(conn, passage_id, start, start + len(old))
+    if cut:
+        raise ValueError("The change cuts across annotation(s): " + ", ".join(cut) + ". Fix those spans first.")
+    # spans wholly inside a replaced stretch keep their place only if it still fits
+    inside = conn.execute("""SELECT mention_id, char_start, char_end FROM mentions WHERE passage_id=? AND deleted_at IS NULL
+                             AND char_start>=? AND char_end<=? AND NOT (char_start=? AND char_end=?)""",
+                          (passage_id, start, start + len(old), start, start + len(old))).fetchall()
+    if inside and old != new:
+        raise ValueError("An annotation lies inside the stretch being replaced. Edit a smaller stretch, or remove the annotation first.")
+    conn.execute("""DELETE FROM entity_candidates WHERE passage_id=? AND review_status='pending' AND char_start<? AND char_end>?
+                    AND NOT (char_start<=? AND char_end>=?) AND NOT (char_start>=? AND char_end<=?)""",
+                 (passage_id, start + len(old), start, start, start + len(old), start, start + len(old)))
+    delta = len(new) - len(old)
+    new_text = text[:start] + new + text[start + len(old):]
+    raw = p["text"]
+    if raw == text:
+        raw = new_text
+    elif raw.count(old) == 1:
+        raw = raw.replace(old, new)
+    conn.execute("UPDATE passages SET plain_text=?, text=?, char_end=char_end+? WHERE passage_id=?", (new_text, raw, delta, passage_id))
+    conn.execute("UPDATE passages SET char_start=char_start+?, char_end=char_end+? WHERE doc_id=? AND sequence>?",
+                 (delta, delta, p["doc_id"], p["sequence"]))
+    _shift(conn, passage_id, start, start + len(old), delta, edit_id)
+    for m in conn.execute("SELECT mention_id, char_start, char_end FROM mentions WHERE passage_id=? AND char_start<=? AND char_end>=?",
+                          (passage_id, start, start + len(new))).fetchall():
+        conn.execute("UPDATE mentions SET surface_form=? WHERE mention_id=?", (new_text[m["char_start"]:m["char_end"]], m["mention_id"]))
+    conn.execute("UPDATE text_comments SET quoted=substr(?, char_start+1, char_end-char_start) WHERE passage_id=? AND char_start<=? AND char_end>=?",
+                 (new_text, passage_id, start, start + len(new)))
+    conn.execute("DELETE FROM passage_search WHERE passage_id=?", (passage_id,))
+    conn.execute("INSERT INTO passage_search (passage_id, doc_id, plain_text) VALUES (?, ?, ?)", (passage_id, p["doc_id"], new_text))
+
+
+def minimal_change(old: str, new: str) -> tuple[int, str, str]:
+    """The smallest (start, removed, inserted) turning old into new: a paragraph edit becomes one precise change."""
+    a = 0
+    while a < min(len(old), len(new)) and old[a] == new[a]:
+        a += 1
+    b = 0
+    while b < min(len(old), len(new)) - a and old[-1 - b] == new[-1 - b]:
+        b += 1
+    return a, old[a:len(old) - b], new[a:len(new) - b]
+
+
+def edit_text(conn, passage_id: str, start: int, old: str, new: str, *, kind: str, reason: str, batch_id: str | None = None) -> int:
+    ensure_tables(conn)
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValueError("Give the reason for this change.")
+    if kind not in EDIT_KINDS:
+        raise ValueError("Unknown kind of change.")
+    if old == new:
+        raise ValueError("Nothing changes.")
+    doc_id = conn.execute("SELECT doc_id FROM passages WHERE passage_id=?", (passage_id,)).fetchone()["doc_id"]
+    _replace(conn, passage_id, start, old, new)
+    cur = conn.execute("""INSERT INTO text_edits (batch_id, doc_id, passage_id, char_start, old_text, new_text, kind, reason, created_at)
+                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (batch_id, doc_id, passage_id, start, old, new, kind, reason, db.utc_now()))
+    db.log_audit(conn, "text_edits", str(cur.lastrowid), "created", old, new)
+    return cur.lastrowid
+
+
+def edit_passage(conn, passage_id: str, new_text: str, *, kind: str, reason: str) -> int:
+    old_text = conn.execute("SELECT plain_text FROM passages WHERE passage_id=?", (passage_id,)).fetchone()["plain_text"]
+    start, removed, inserted = minimal_change(old_text, new_text)
+    return edit_text(conn, passage_id, start, removed, inserted, kind=kind, reason=reason)
+
+
+def find_word(conn, find: str, doc_id: str | None = None, corpus_id: int | None = None, whole_word: bool = True) -> list[dict]:
+    """Occurrences of `find` in one document, or in every document of a corpus."""
+    if not find:
+        return []
+    if doc_id:
+        rows = conn.execute("SELECT passage_id, doc_id, plain_text FROM passages WHERE doc_id=? ORDER BY sequence", (doc_id,))
+    else:
+        rows = conn.execute("""SELECT p.passage_id, p.doc_id, p.plain_text FROM passages p JOIN documents d ON d.doc_id=p.doc_id
+                               WHERE d.deleted_at IS NULL AND (? IS NULL OR d.corpus_id=?) ORDER BY p.doc_id, p.sequence""", (corpus_id, corpus_id))
+    out = []
+    for p in rows:
+        text, i = p["plain_text"] or "", (p["plain_text"] or "").find(find)
+        while i >= 0:
+            e = i + len(find)
+            if not whole_word or (_bounded(text, i, e)):
+                out.append({"passage_id": p["passage_id"], "doc_id": p["doc_id"], "start": i,
+                            "context": text[max(0, i - 35):i] + "【" + find + "】" + text[e:e + 35]})
+            i = text.find(find, e)
+    return out
+
+
+def replace_all(conn, hits: list[dict], find: str, replace: str, *, kind: str, reason: str) -> tuple[str, int, list[str]]:
+    """Apply one reasoned edit per hit, grouped in a batch so it can be undone together.
+    Hits are applied from the end of each passage backwards so earlier offsets stay valid."""
+    if not (reason or "").strip():
+        raise ValueError("Give the reason for this change.")
+    batch = uuid.uuid4().hex[:12]
+    done, problems = 0, []
+    for h in sorted(hits, key=lambda h: (h["passage_id"], -h["start"])):
+        try:
+            edit_text(conn, h["passage_id"], h["start"], find, replace, kind=kind, reason=reason, batch_id=batch)
+            done += 1
+        except ValueError as exc:
+            problems.append(f"{h['passage_id']}@{h['start']}: {exc}")
+    return batch, done, problems
+
+
+def edits(conn, doc_id: str | None = None, limit: int = 500) -> list[dict]:
+    ensure_tables(conn)
+    return [dict(r) for r in conn.execute("""SELECT e.*, d.title FROM text_edits e LEFT JOIN documents d ON d.doc_id=e.doc_id
+        WHERE (? IS NULL OR e.doc_id=?) ORDER BY e.edit_id DESC LIMIT ?""", (doc_id, doc_id, limit))]
+
+
+def undo_edit(conn, edit_id: int) -> None:
+    e = conn.execute("SELECT * FROM text_edits WHERE edit_id=?", (edit_id,)).fetchone()
+    if e is None or e["undone_at"]:
+        raise ValueError("Nothing to undo.")
+    _replace(conn, e["passage_id"], e["char_start"], e["new_text"], e["old_text"], edit_id)
+    conn.execute("UPDATE text_edits SET undone_at=? WHERE edit_id=?", (db.utc_now(), edit_id))
+    db.log_audit(conn, "text_edits", str(edit_id), "undone", e["new_text"], e["old_text"])
+
+
+def redo_edit(conn, edit_id: int) -> None:
+    e = conn.execute("SELECT * FROM text_edits WHERE edit_id=?", (edit_id,)).fetchone()
+    if e is None or not e["undone_at"]:
+        raise ValueError("Nothing to redo.")
+    _replace(conn, e["passage_id"], e["char_start"], e["old_text"], e["new_text"], edit_id)
+    conn.execute("UPDATE text_edits SET undone_at=NULL WHERE edit_id=?", (edit_id,))
+    db.log_audit(conn, "text_edits", str(edit_id), "redone", e["old_text"], e["new_text"])
+
+
+def undo_batch(conn, batch_id: str) -> int:
+    rows = conn.execute("SELECT edit_id FROM text_edits WHERE batch_id=? AND undone_at IS NULL ORDER BY passage_id, char_start",
+                        (batch_id,)).fetchall()
+    for r in rows:
+        undo_edit(conn, r["edit_id"])
+    return len(rows)
+
+
+def redo_batch(conn, batch_id: str) -> int:
+    rows = conn.execute("SELECT edit_id FROM text_edits WHERE batch_id=? AND undone_at IS NOT NULL ORDER BY passage_id, char_start DESC",
+                        (batch_id,)).fetchall()
+    for r in rows:
+        redo_edit(conn, r["edit_id"])
+    return len(rows)
+
+
+# ---------------------------------------------------------------- comments
+def add_comment(conn, passage_id: str, start: int, end: int, body: str, reason: str = "") -> int:
+    ensure_tables(conn)
+    body = (body or "").strip()
+    if not body:
+        raise ValueError("Write the comment.")
+    p = conn.execute("SELECT doc_id, plain_text FROM passages WHERE passage_id=?", (passage_id,)).fetchone()
+    if not (0 <= start < end <= len(p["plain_text"])):
+        raise db.OffsetValidationError("Offsets out of bounds.")
+    cur = conn.execute("""INSERT INTO text_comments (doc_id, passage_id, char_start, char_end, quoted, body, reason, created_at)
+                          VALUES (?, ?, ?, ?, ?, ?, ?, ?)""", (p["doc_id"], passage_id, start, end, p["plain_text"][start:end], body,
+                                                               (reason or "").strip() or None, db.utc_now()))
+    db.log_audit(conn, "text_comments", str(cur.lastrowid), "created", None, body)
+    return cur.lastrowid
+
+
+def comments(conn, doc_id: str | None = None, include_deleted: bool = False) -> list[dict]:
+    ensure_tables(conn)
+    return [dict(r) for r in conn.execute(f"""SELECT c.*, d.title FROM text_comments c LEFT JOIN documents d ON d.doc_id=c.doc_id
+        WHERE (? IS NULL OR c.doc_id=?) {'' if include_deleted else 'AND c.deleted_at IS NULL'} ORDER BY c.comment_id DESC""",
+                                          (doc_id, doc_id))]
+
+
+def delete_comment(conn, comment_id: int, restore: bool = False) -> None:
+    conn.execute("UPDATE text_comments SET deleted_at=? WHERE comment_id=?", (None if restore else db.utc_now(), comment_id))
+    db.log_audit(conn, "text_comments", str(comment_id), "restored" if restore else "soft_deleted")

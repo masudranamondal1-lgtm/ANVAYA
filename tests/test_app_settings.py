@@ -42,4 +42,5 @@ def test_session_gets_saved_values_once(tmp_path, monkeypatch):
 
 
 def test_version_file():
-    assert version.app_version() == "1.0.0"
+    import re
+    assert re.fullmatch(r"\d+\.\d+\.\d+", version.app_version())

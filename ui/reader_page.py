@@ -8,8 +8,8 @@ import streamlit as st
 
 from database import db, entity_ops
 from modules.bengali_nlp import variants as name_variants
-from ui import nav, components, reader_view, tokens
-from modules import spatial
+from ui import nav, components, reader_view, tokens, corrections_view
+from modules import spatial, corrections as corrections_lib
 from utils import app_settings, i18n
 
 PAGE_SIZE = 25
@@ -63,6 +63,18 @@ def _annotate_dialog_body(doc_id: str, sel: dict):
         return
     st.markdown(f"<div class='reader-snippet' lang='bn'>{components_snippet(text, start, end)}</div>", unsafe_allow_html=True)
     st.caption(t("reader.annotate.where", pid=sel["pid"], start=start, end=end))
+    tab_ann, tab_fix, tab_note = st.tabs([t("reader.annotate.title"), i18n.tr("Correct the text"), i18n.tr("Comment")])
+    with tab_fix:
+        corrections_view.correct_selection(doc_id, sel["pid"], text, start, end)
+    with tab_note:
+        corrections_view.comment_selection(sel["pid"], start, end)
+    with tab_ann:
+        _annotate_tab(doc_id, sel, text, start, end, profile_id, categories, entities)
+
+
+def _annotate_tab(doc_id, sel, text, start, end, profile_id, categories, entities):
+    t = i18n.t
+    surface = text[start:end]
     from ui import review_queue
     options = review_queue._span_options(surface)          # whole selection, without suffix, single words
     labels = list(options)
@@ -87,6 +99,7 @@ def _annotate_dialog_body(doc_id: str, sel: dict):
         new_name = st.text_input(t("reader.annotate.name"), value=surface, key=f"reader_ann_name_{surface}")
         new_cat = components.category_picker(categories, None, key="reader_ann_cat", label=t("reader.annotate.category"))
     note = st.text_input(t("reader.annotate.note"), key="reader_ann_note")
+    also = corrections_view.same_name_elsewhere(doc_id, surface)
     if st.button(t("reader.annotate.save"), type="primary", key="reader_ann_save"):
         try:
             with db.get_connection() as conn:
@@ -96,7 +109,9 @@ def _annotate_dialog_body(doc_id: str, sel: dict):
                     raise ValueError(t("reader.annotate.choose"))
                 db.save_mention(conn, entity_id=target, doc_id=doc_id, passage_id=sel["pid"], surface_form=surface,
                                 char_start=start, char_end=end, note=(note or "").strip() or None)
-            st.session_state["reader_flash"] = t("reader.annotate.saved", surface=surface)
+                more = corrections_lib.link_occurrences(conn, doc_id, target, surface, also) if also else 0
+            st.session_state["reader_flash"] = t("reader.annotate.saved", surface=surface) + (
+                " " + i18n.tr("Also marked {count} other place(s).", count=more) if more else "")
             st.rerun()
         except (ValueError, db.OffsetValidationError) as exc:
             st.error(str(exc))
@@ -173,6 +188,8 @@ def render() -> None:
     flash = st.session_state.pop("reader_flash", None)
     if flash:
         st.toast(flash)
+    for problem in st.session_state.pop("reader_flash_problems", []):
+        st.warning(problem)
 
     with db.get_connection() as conn:
         passages = [dict(p) for p in db.get_passages_paginated(conn, doc_id, PAGE_SIZE, (int(page) - 1) * PAGE_SIZE)]
@@ -190,7 +207,7 @@ def render() -> None:
             if place:
                 card += "\n" + t("reader.card.map")
             spans.setdefault(m["passage_id"], []).append({
-                "start": int(m["char_start"]), "end": int(m["char_end"]), "card": card, "eid": m["entity_id"], "place": place,
+                "start": int(m["char_start"]), "end": int(m["char_end"]), "card": card, "eid": m["entity_id"], "place": place, "mid": m["mention_id"],
                 "colour": tokens.category_colour(m["category"], theme_name)})
 
     events: dict = {}
@@ -201,6 +218,10 @@ def render() -> None:
                              label=t("reader.annotate.button"), key=f"reader_view_{doc_id}_{int(page)}",
                              focus=goto["pid"] if goto and goto.get("doc") == doc_id else None, events=events,
                              scroll_top=st.session_state.pop("reader_scroll_top", False))
+    if st.session_state.get("reader_open_place"):
+        events["place"] = st.session_state.pop("reader_open_place")
+    if events.get("mention") and not events.get("place"):
+        st.dialog(i18n.tr("Fix this annotation"), width="large")(corrections_view.fix_annotation)(doc_id, events["mention"])
     if events.get("place"):
         st.session_state["sp_selected"] = events["place"]
         st.session_state["sp_focus_entity"] = events["place"]

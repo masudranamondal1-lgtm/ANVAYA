@@ -7,7 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from database import db, entity_ops as ops, lexicon
-from ui import components, bengali_text, tokens
+from ui import components, bengali_text, tokens, corrections_view
 from utils import i18n
 from modules import wikidata_lookup
 from modules.bengali_nlp import variants
@@ -145,13 +145,15 @@ def _bulk_accept(doc_id, agreeing, cat_name) -> None:
         by_id = {e["entity_id"]: e for e in entities}
         action = t("review.wd.bulk.link", name=by_id[match_id]["canonical_name"]) if match_id else t("review.wd.bulk.create", name=form)
         plans.append({"g": g, "item": item, "form": form, "match": match_id})
-        rows.append({t("review.wd.col.use"): True, t("review.wd.col.word"): g["surface_form"], t("review.wd.col.times"): g["n"],
+        rows.append({t("review.wd.col.use"): True, i18n.tr("Reject"): False, t("review.wd.col.word"): g["surface_form"], t("review.wd.col.times"): g["n"],
                      t("review.wd.col.item"): f"{item.get('label_bn') or item.get('label_en')} ({item['qid']})",
                      t("review.wd.col.desc"): item.get("description") or "", t("review.wd.col.action"): action})
     frame = pd.DataFrame(rows)
     edited = st.data_editor(frame, hide_index=True, width="stretch", key=f"wd_bulk_{doc_id}",
-                            disabled=[c for c in frame.columns if c != t("review.wd.col.use")])
-    chosen = [p for p, use in zip(plans, edited[t("review.wd.col.use")].tolist()) if use]
+                            disabled=[c for c in frame.columns if c not in (t("review.wd.col.use"), i18n.tr("Reject"))])
+    refuse = edited[i18n.tr("Reject")].tolist()
+    chosen = [p for p, use, no in zip(plans, edited[t("review.wd.col.use")].tolist(), refuse) if use and not no]
+    corrections_view.wikidata_reject(doc_id, plans, refuse)
     st.caption(t("review.wd.bulk.note"))
     ok = st.checkbox(t("review.wd.bulk.confirm", count=i18n.num(len(chosen))), key=f"wd_bulk_ok_{doc_id}")
     if st.button(t("review.wd.bulk.apply", count=i18n.num(len(chosen))), type="primary", disabled=not (ok and chosen), key=f"wd_bulk_go_{doc_id}"):
