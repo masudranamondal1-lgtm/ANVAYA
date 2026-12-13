@@ -5,7 +5,7 @@
 **Version:** 1.2.0  
 **Report date:** 13 December 2026  
 **Branch:** `main`  
-**Audited revision:** `6220c13a049976a20c25cc9421a74c10b21d8b32`  
+**Audited revision:** `8f074bb0a0b4eddbf3bd5f1d58030a3737295da4`
 **License:** MIT
 
 ---
@@ -101,45 +101,82 @@ The existence of a test function, source-code implementation or feature descript
 
 ---
 
-## 4. Automated Regression Testing
+## 4. Automated Regression Verification
 
-### 4.1 Historical test results
+### 4.1 Current release test execution
 
-The previous regression report records the following automated test executions.
+**Status: PASS**
+
+The complete automated test suite was executed locally against the verified ANVAYA repository revision.
+
+| Verification item | Result |
+|---|---|
+| Repository | `masudranamondal1-lgtm/ANVAYA` |
+| Tested commit | `8f074bb0a0b4eddbf3bd5f1d58030a3737295da4` |
+| Branch tested | `main` |
+| Local HEAD and `origin/main` | Identical at verification |
+| Operating environment | Windows, PowerShell |
+| Python | 3.14.7 |
+| Pytest | 9.2.0 |
+| Full test suite | 551 passed |
+| Failed tests | 0 |
+| Execution time | 121.94 seconds |
+| Focused correction tests | 9 passed |
+
+The full-suite execution completed successfully:
+
+```text
+551 passed in 121.94s (0:02:01)
+```
+
+The focused correction test module was also executed after strengthening the relationship-type merge regression test:
+
+```text
+9 passed in 1.70s
+```
+
+The full-suite run was performed after the relationship-test improvement had been committed and pushed. Therefore, the 551 passing result applies to the tested revision rather than only to an earlier development state.
+
+### 4.2 Relationship-type merge regression test
+
+A test-quality weakness was identified and corrected in:
+
+`tests/test_corrections.py`
+
+Test:
+
+`test_merge_relationship_types_keeps_relationships`
+
+The earlier test used a conditional method-availability check when creating a relationship. This could allow the test to pass without exercising the actual relationship-preservation operation.
+
+The revised test now exercises the real database interface and verifies:
+
+1. Dedicated source and target relationship types are created.
+2. Relationships using the source types are actually created.
+3. The merge operation reports the expected number of moved relationships.
+4. Relationship identifiers remain unchanged.
+5. Source and target entity identifiers remain unchanged.
+6. Relationship descriptions and associated metadata are preserved.
+7. Unrelated relationships remain unchanged.
+8. Source relationship types are removed.
+9. The target and unrelated relationship types remain available.
+10. A no-op merge does not modify existing relationships.
+
+The focused correction tests passed, and the revised test was included in the subsequent successful full-suite execution.
+
+### 4.3 Historical test results
+
+Earlier development-stage results remain useful as historical evidence.
 
 | Development stage | Passed | Failed | Date |
 |---|---:|---:|---|
 | Earlier application-wide test suite | 495 | 0 | 12 December 2026 |
 | Spatial stages 7a–7c | 542 | 0 | 12 December 2026 |
+| Current verified full suite | 551 | 0 | 13 December 2026 |
 
-The previously documented test environment included:
+The historical results are retained for development traceability. They are not substituted for the current execution result.
 
-- Operating system: Linux
-- Python: 3.13.18
-- Streamlit: 1.67.0
-- matplotlib: 3.11.2
-- Spatial dependencies including tifffile, imagecodecs and pyproj
-
-These figures are historical results, not current 1.2.0 execution results.
-
-### 4.2 Current release test status
-
-| Verification item | Status |
-|---|---|
-| Historical full-suite execution | Documented |
-| Historical spatial regression execution | Documented |
-| Current 1.2.0 full-suite execution | Not established |
-| Current total test count | Not established |
-| Current passed count | Not established |
-| Current failed count | Not established |
-| Current skipped count | Not established |
-| Current CI status | No status checks returned for the audited commit |
-| Push-triggered workflow execution | No workflow run returned for the audited commit |
-| Clean installation test | Pending |
-
-The absence of returned CI results does not establish that no local testing occurred. It means that no corresponding successful CI evidence was available in the audited repository information.
-
-### 4.3 Relevant test modules
+### 4.4 Relevant test modules
 
 The repository contains dedicated tests covering the following functional areas.
 
@@ -160,36 +197,24 @@ The repository contains dedicated tests covering the following functional areas.
 | `test_i18n.py` | Internationalisation |
 | `test_repository_compatibility.py` | Repository and database compatibility |
 
-The presence of these modules demonstrates an established testing structure. Their current execution results must be recorded separately.
+### 4.5 CI and verification limitations
 
-### 4.4 Identified test-quality issue
+The local full-suite execution is verified. No corresponding push-triggered GitHub Actions workflow run was returned for the tested commit in the earlier workflow inspection.
 
-A test-quality weakness was identified in:
+This does not invalidate the successful local test execution. It means that a successful remote CI run has not been established by the available evidence.
 
-`tests/test_corrections.py`
+The automated test result also does not independently certify:
 
-Test:
+- Clean installation on a separate machine.
+- Complete manual interface testing.
+- All external network integrations.
+- Performance with very large spatial and raster datasets.
+- Every GIS interoperability workflow.
+- Production deployment readiness.
 
-`test_merge_relationship_types_keeps_relationships`
+**Automated regression conclusion: PASS.**
 
-The existing test conditionally creates a relationship using a method-availability check. If the expected method is unavailable, the relationship-preservation assertion can be bypassed.
-
-This creates a false-positive risk: the test may pass without actually verifying that a relationship survives a relationship-type merge.
-
-**Required correction:**
-
-1. Use the actual supported database interface to create a relationship.
-2. Merge its original relationship type into a target relationship type.
-3. Confirm that the original relationship still exists.
-4. Confirm that its type identifier now points to the target type.
-5. Confirm that the source relationship type has been removed.
-6. Confirm that unrelated relationships remain unchanged.
-
-The revised test must exercise the real operation and fail when relationship preservation is unsuccessful.
-
-This finding identifies inadequate test coverage. It does not, by itself, establish that the application implementation is defective.
-
----
+The complete local automated test suite passed against the verified revision. Manual and operational verification remains a separate release requirement.
 
 ## 5. Database Integrity and Data Preservation
 
@@ -373,81 +398,101 @@ These are documented technical limitations. They should not automatically be int
 
 ## 11. Release Verification Action Plan
 
-The following actions are required to complete the 1.2.0 regression assessment.
+The automated regression gate has passed against the verified revision. The remaining work concerns manual, operational and interoperability verification.
 
-| Priority | Action | Completion condition |
+| Priority | Action | Status / completion condition |
 |---|---|---|
-| Critical | Execute the complete pytest suite | Actual results recorded against the release commit |
-| Critical | Correct relationship-type merge test | A real relationship is created and verified after merging |
-| Critical | Verify database integrity | No unintended data loss or corruption |
-| High | Test scholarly corrections | Correction, undo and redo verified |
-| High | Test taxonomy operations | Merging preserves dependent records |
-| High | Test GIS and raster workflows | Import, display and export verified |
-| High | Test application startup | Clean installation succeeds |
-| High | Test English and Bengali interfaces | No new rendering or interaction failures |
-| Medium | Verify external integrations | Failures are handled safely and clearly |
-| Medium | Update release documentation | Actual results and limitations recorded |
+| Critical | Execute the complete pytest suite | **Complete:** 551 passed, 0 failed |
+| Critical | Correct relationship-type merge test | **Complete:** strengthened test; 9 focused tests passed |
+| Critical | Verify automated database-related regression coverage | **Complete within the scope of the passing automated suite** |
+| High | Verify database integrity on representative existing research databases | Pending manual verification |
+| High | Test scholarly correction workflows in the interface | Pending manual verification |
+| High | Test taxonomy and relationship operations in the interface | Pending manual verification |
+| High | Test GIS and raster workflows with representative research data | Pending manual verification |
+| High | Test application startup from a clean installation | Pending |
+| High | Test English and Bengali interfaces | Pending complete manual regression pass |
+| Medium | Verify external integrations | Pending service-by-service verification |
+| Medium | Verify large-document and large-raster performance | Pending |
+| Medium | Complete release documentation | Update with actual verification evidence |
 
-### 11.1 Recommended automated test execution
+### 11.1 Automated test execution record
 
 Run from the ANVAYA repository root:
 
 ```bash
-python -m pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-The execution must take place in the ANVAYA repository, not another project directory.
+The verified execution record is:
 
-### 11.2 Required test record
-
-Record the following information from the actual execution:
-
-| Field | Required record |
+| Field | Recorded result |
 |---|---|
-| Execution date | Actual date and time |
-| Git revision | Exact commit SHA |
-| Operating system | OS and version |
-| Python | Exact interpreter version |
-| Dependencies | Relevant package versions |
-| Collected tests | Actual count |
-| Passed | Actual count |
-| Failed | Actual count |
-| Skipped | Actual count |
-| Warnings | Actual count and relevant details |
-| Duration | Actual execution time |
+| Execution date | 13 December 2026 |
+| Git revision | `8f074bb0a0b4eddbf3bd5f1d58030a3737295da4` |
+| Repository | `masudranamondal1-lgtm/ANVAYA` |
+| Environment | Windows, PowerShell |
+| Python | 3.14.7 |
+| Pytest | 9.2.0 |
+| Collected/executed test result | 551 passed |
+| Failed | 0 |
+| Duration | 121.94 seconds |
+| Focused correction tests | 9 passed |
 
-The previous 495-pass and 542-pass results must remain historical records. They must not be substituted for the current release's test results.
+The previous 495-pass and 542-pass results remain historical records. The current 551-pass result is the release-revision execution result.
 
----
+### 11.2 Remaining release evidence
+
+The following should be documented separately when completed:
+
+- Clean virtual-environment installation.
+- Existing-database migration and recovery.
+- Manual bilingual interface testing.
+- Representative GIS import/export read-back.
+- External-service availability and failure handling.
+- Large-document and raster performance.
+- User-facing release documentation.
+
+The automated regression result must not be used as a substitute for these separate checks.
 
 ## 12. Final Assessment
 
 ANVAYA 1.2.0 represents a substantial expansion of the application's scholarly, analytical and spatial research capabilities.
 
-The earlier development stages have documented automated testing, interface verification, GIS interoperability and spatial workflows. The repository also contains dedicated tests for correction management, taxonomy operations, spatial functionality, migration and application compatibility.
+The current verified revision has passed the complete local automated regression suite:
 
-Nevertheless, the current release requires:
+- 551 automated tests passed.
+- No test failures were reported.
+- The strengthened relationship-type merge test passed.
+- The focused correction test module passed all 9 tests.
+- The tested local revision matched `origin/main` at the time of verification.
 
-- A fresh complete automated test execution.
-- Correction of the relationship-type merge test weakness.
-- Verification of database integrity.
-- Manual testing of the newly introduced workflows.
-- Clean-installation and compatibility checks.
+### Automated regression decision
 
-### Release verification decision
+**Status: PASS**
 
-**Status: VERIFICATION PENDING**
+The automated regression gate is passed for commit:
 
-The available evidence supports the existence of an established testing process and successful historical test runs. It does not yet establish that all ANVAYA 1.2.0 functionality has passed regression testing.
+`8f074bb0a0b4eddbf3bd5f1d58030a3737295da4`
 
-This report must be updated after automated and manual verification have been completed against the final release revision.
+### Overall release verification decision
+
+**Status: PARTIALLY VERIFIED**
+
+The automated regression suite has passed. However, complete release certification requires additional evidence for clean installation, manual interface workflows, representative database preservation, GIS interoperability, external integrations and operational performance.
+
+These remaining checks must not be represented as completed until they have actually been performed and recorded.
+
+### Final conclusion
+
+The available evidence establishes that the complete automated test suite passed against the verified ANVAYA 1.2.0 revision. It does not establish that every user-facing, operational and network-dependent capability has been manually verified.
+
+The report therefore records a successful automated regression result while retaining a clear distinction between completed automated testing and outstanding release verification.
 
 ---
 
 **Prepared for:** ANVAYA | অন্বয়  
 **Document:** Regression & Release Verification Report  
 **Version:** 1.2.0  
-**Audited revision:** `6220c13a049976a20c25cc9421a74c10b21d8b32`
+**Audited revision:** `8f074bb0a0b4eddbf3bd5f1d58030a3737295da4`
 
 **Verification principle:** Report only what has actually been tested. Maintain a clear distinction between current verification, historical evidence and outstanding work.
