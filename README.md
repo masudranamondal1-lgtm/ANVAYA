@@ -8,7 +8,7 @@ ANVAYA is a local-first, Bengali-first Digital Humanities workstation for readin
 people, places, rivers, plants, institutions, practices — into research data you can check, map, connect and publish.
 It runs on your own computer (Python, Streamlit, SQLite). Your texts and annotations never leave it.
 
-Version 1.0.0 · designed and built by Masud Shaon · formerly *TextEncode*
+Version 1.2.0 · designed and built by Masud Shaon · formerly *TextEncode*
 
 ---
 
