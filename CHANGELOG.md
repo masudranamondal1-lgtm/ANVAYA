@@ -1,5 +1,36 @@
 # Changelog
 
+## [1.2.0] - 2026-12-13
+
+### Added
+
+- **Scholarly text corrections:** correction and commentary tools in the Reader, with correction categories, reasons, bulk corrections, undo and redo, and CSV export. Original imported text remains recoverable.
+- **Taxonomy management:** category renaming and merging, with associated entities, annotations, relationships, candidates and other taxonomy data preserved.
+- **Relationship-type management:** edit, rename, merge and remove relationship types. Merging preserves the existing relationships.
+- **Raster and map support:** GeoTIFF, scanned maps and world-file support, raster visualisation, multispectral composites, normalised-difference indices, 2D, 2.5D, 3D terrain and globe views.
+- **GIS interoperability:** expanded vector-format support, including GeoPackage, Shapefile, KML, GPX, GML and TopoJSON.
+- **Place and location management:** location candidates, researcher-approved multiple geometries, historical periods, location roles and namesake separation.
+- **Spatial analysis:** spatial SQL, map print layouts, street-level views and additional layer-management capabilities.
+
+### Changed
+
+- Improved Bengali annotation and correction workflows, including restoration of previously deleted annotations.
+- Expanded Candidate Review with bulk decisions, word-level review and improved handling of Wikidata suggestions.
+- Improved the Taxonomy interface by bringing category and relationship-type editors to the top of their respective tabs.
+- Expanded Bengali interface translations and terminology.
+
+### Fixed
+
+- Improved annotation consistency following text corrections.
+- Improved handling of repeated candidate suggestions and deleted annotations.
+- Improved relationship-type merging and preservation of existing relationships.
+- Addressed issues identified during the corrections, taxonomy and spatial-analysis development stages.
+
+### Tests
+
+- Added and expanded tests for scholarly text corrections, taxonomy operations, raster and map views, GIS formats and location management.
+- Relevant test modules include `tests/test_corrections.py`, `tests/test_rasters_views.py`, `tests/test_geo_formats.py` and `tests/test_locations.py`.
+- 
 ## Stage 8 — Corrections (anvaya-corrections)
 
 - Annotate once: when a name is annotated in the Reader, the same name elsewhere in the document is offered (with a preview, each occurrence can be left out) and marked in one step; case endings after the name are allowed.
