@@ -1,121 +1,401 @@
-# Regression report — ANVAYA 1.0.0 and the spatial stages 7a–7c
+# ANVAYA 1.2.0
+## Regression & Release Verification Report
 
-Date: 12 December 2026 · branch `anvaya-1.0` · schema version 7
+**Project:** ANVAYA | অন্বয়  
+**Release:** 1.2.0  
+**Report date:** 13 December 2026  
+**Branch:** `main`  
+**Audited revision:** `6220c13a049976a20c25cc9421a74c10b21d8b32`  
+**Previous release:** 1.0.0  
+**License:** MIT  
 
-This report lists only checks that were actually run. Where something could not be checked, it says so.
+---
 
-## 1. Automated tests
+## 1. Executive Summary
 
-Environment: Linux, Python 3.13.18, Streamlit 1.67.0, matplotlib 3.11.2.
+ANVAYA 1.2.0 introduces substantial improvements to scholarly text correction, taxonomy management, relationship management, geographical data handling, raster processing, spatial analysis and GIS interoperability.
 
-**Result: 495 passed, 0 failed** (full suite, about 31 seconds).
+This report consolidates the available regression-testing evidence, previously documented manual verification, current repository inspection and outstanding release-verification requirements.
 
-| Area | Test files (number of tests) |
+The report distinguishes between:
+
+- Tests previously executed and documented.
+- Test cases present in the current repository.
+- Manual checks documented for earlier development stages.
+- Checks that remain unverified for the 1.2.0 release.
+
+**Current verification status: Incomplete.**
+
+The previous regression report records 542 passing automated tests for the spatial development stages. However, that result does not establish that the complete test suite passes against the current 1.2.0 revision.
+
+No fresh test execution or successful CI run for the audited revision has been established in this audit.
+
+This report must therefore not be interpreted as a certification that all 1.2.0 functionality has passed regression testing.
+
+## 2. Release Scope
+
+The 1.2.0 release includes the following functional areas.
+
+### 2.1 Scholarly Text Corrections
+
+- Word-level, phrase-level and paragraph-level corrections.
+- Correction categories and mandatory reasons.
+- Individual and bulk text replacement.
+- Undo and redo operations.
+- Correction history and CSV export.
+- Scholarly commentary associated with text passages.
+- Preservation of the original imported source text.
+- Adjustment of annotation, candidate and comment offsets following text changes.
+
+### 2.2 Taxonomy Management
+
+- Entity-category renaming.
+- Category merging.
+- Preservation of associated entities and annotations.
+- Preservation and migration of relationships and associated taxonomy data.
+- Improved category-editor interface.
+
+### 2.3 Relationship-Type Management
+
+- Relationship-type editing and renaming.
+- Relationship grouping and description.
+- Directed or undirected relationship configuration.
+- Relationship-type merging.
+- Removal of unused relationship types.
+- Preservation of relationships during taxonomy changes.
+
+### 2.4 Spatial and GIS Improvements
+
+- GeoTIFF and scanned-map support.
+- Raster visualisation and multispectral composites.
+- Normalised-difference indices.
+- Two-dimensional, 2.5D, three-dimensional terrain and globe views.
+- Expanded vector-format interoperability.
+- GeoPackage, Shapefile, KML, GPX, GML and TopoJSON support.
+- Multiple geometries and historical location information.
+- Improved location-candidate review and namesake separation.
+- Spatial SQL and map-printing capabilities.
+
+## 3. Verification Methodology
+
+The regression assessment considers five verification layers:
+
+1. **Automated testing:** unit, integration, database, export and application tests.
+2. **Database integrity:** preservation of records, relationships, annotations, offsets and audit history.
+3. **Interface verification:** application rendering, interaction and bilingual functionality.
+4. **Interoperability testing:** importing, exporting and independently reading supported data formats.
+5. **Operational verification:** installation, application startup, external service behaviour and recovery from errors.
+
+A test is considered passed only when an execution result is available. The existence of a test file or test function is not sufficient evidence of a passing test.
+
+## 4. Automated Test Results
+
+### 4.1 Historical baseline
+
+The previous regression report records the following results:
+
+| Development stage | Recorded result | Date |
+|---|---:|---|
+| Earlier full application suite | 495 passed, 0 failed | 12 December 2026 |
+| Spatial stages 7a–7c | 542 passed, 0 failed | 12 December 2026 |
+
+The earlier test environment was documented as:
+
+- Operating system: Linux
+- Python: 3.13.18
+- Streamlit: 1.67.0
+- matplotlib: 3.11.2
+- Additional spatial dependencies: tifffile, imagecodecs and pyproj
+
+These are historical results. They must not be represented as a fresh execution against the current 1.2.0 revision.
+
+### 4.2 Current 1.2.0 verification
+
+| Verification item | Result |
 |---|---|
-| Interface, themes, language | test_design_tokens (52), test_i18n (24), test_app_smoke (17), test_phrasebook (3), test_app_settings (4), test_page_audit_fixes (5) |
-| Bengali text and recognition | test_candidate_cleaning (45), test_karaka_discovery (11), test_processor (10), test_bengali_text (7), test_bengali_engine (6), test_bengali_rules (2), test_lexicon (11) |
-| Database, migration, safety | test_migration (38), test_hardening (20), test_review_safety_and_repair (15), test_db (9), test_repository_compatibility (7), test_relationship_repair (5), test_safe_backup (4), test_relationship_purge (3), test_database_pipeline (2) |
-| Parsing, reading, review | test_parser (11), test_reader (6), test_review_table (4), test_review_fixes (3), test_catalogue (6), test_categories_and_packs (8) |
-| Entities, relationships, evidence | test_entities_and_relationships (16), test_evidence_metadata (4) |
-| Analysis and export | test_textencode_analysis (9), test_network_export (13), test_exporter_external (4) |
-| Charts and images | test_figures (25) |
-| Spatial, deep map, gazetteers | test_spatial (24), test_deepmap (21), test_gazetteers (21), test_place_data (8), test_wikidata_lookup (12) |
+| Current full pytest suite | Not verified |
+| Current test count | Not established |
+| Current passed count | Not established |
+| Current failed count | Not established |
+| Current skipped count | Not established |
+| Current CI status | No status checks reported |
+| Push-triggered workflow run | No run returned |
+| Fresh installation test | Not verified |
 
-The page tests (Streamlit AppTest) open every page in English and in Bengali on a sample database and fail on any
-exception. No test uses the network: online services are tested with recorded or constructed responses. The WHG tests
-use real responses trimmed to a few records, saved without the token.
+### 4.3 Relevant test modules
 
-### Mutation checks
+The current repository contains tests covering several important areas.
 
-To confirm that tests would catch real faults, faults were introduced deliberately in a copy of the code and the tests
-were run; each was caught:
+| Test module | Area |
+|---|---|
+| `test_corrections.py` | Text correction, annotation offsets, undo/redo and taxonomy operations |
+| `test_locations.py` | Location management and geometry |
+| `test_geo_formats.py` | GIS import and export |
+| `test_rasters_views.py` | Raster processing and map views |
+| `test_spatial.py` | Spatial analysis |
+| `test_deepmap.py` | Deep mapping |
+| `test_gazetteers.py` | Gazetteer integration |
+| `test_network_export.py` | Network export |
+| `test_migration.py` | Database migration |
+| `test_reader.py` | Reading and annotation interface |
+| `test_review_table.py` | Candidate review |
+| `test_app_smoke.py` | Application smoke testing |
+| `test_i18n.py` | Internationalisation |
+| `test_repository_compatibility.py` | Repository and database compatibility |
 
-- the narrative path keeping repeated places;
-- the geometry range check accepting out-of-range coordinates;
-- saving a WHG match overwriting a place's existing location;
-- the OpenStreetMap area limit being skipped;
-- the TEI export not reporting mentions it could not encode.
+The presence of these tests indicates an existing testing structure. Their current execution status remains unverified.
 
-## 2. Installers
+### 4.4 Test-quality finding
 
-Each stage was delivered as a PowerShell installer. For each one: the script was parsed with PowerShell 7 (0 errors), and
-it was applied to a fresh clone of the previous stage's branch, where the full suite was run.
+A test-quality issue was identified in `tests/test_corrections.py`, specifically in `test_merge_relationship_types_keeps_relationships`.
 
-| Stage | Branch | Tests after applying |
+The test conditionally creates a relationship using:
+
+`hasattr(db, "save_relationship")`
+
+If the method is unavailable, the relationship-preservation assertion is skipped.
+
+**Required correction:**
+
+- Create a relationship using the actual supported database interface.
+- Merge the source relationship type into the target type.
+- Confirm that the original relationship still exists.
+- Confirm that its type identifier points to the target type.
+- Confirm that the source type has been removed.
+- Verify that unrelated relationships remain unchanged.
+
+The test must fail if the relationship is not preserved. It must not silently pass without exercising the operation.
+
+## 5. Database Integrity and Data Preservation
+
+Database integrity is particularly important because ANVAYA is designed for research workflows in which annotations, textual evidence and spatial information may represent substantial scholarly work.
+
+The following operations require regression verification.
+
+| Operation | Required verification |
+|---|---|
+| Text correction | Original imported text remains recoverable |
+| Bulk correction | All intended passages are changed |
+| Undo | Original passage text and offsets are restored |
+| Redo | Corrected text and offsets are restored |
+| Annotation movement | Mention spans continue to identify the correct text |
+| Comment movement | Commentary remains associated with its intended passage |
+| Category merge | Entities and their associated records remain intact |
+| Relationship-type merge | Relationships retain their identifiers and evidence |
+| Category removal | Dependent records are not silently lost |
+| Database migration | Existing databases remain readable |
+| Backup and recovery | A verified backup can be restored |
+
+**Verification status:** Existing tests cover several of these operations, but the complete current-release execution has not been established.
+
+## 6. Interface and Bilingual Verification
+
+ANVAYA supports English and Bengali interfaces.
+
+The earlier regression report records page-level checks using Streamlit AppTest, including opening application pages in both languages against a sample database.
+
+Previously documented checks included:
+
+- Page rendering.
+- Bengali interface terminology.
+- Bengali text shaping in charts and exported images.
+- Navigation between the Reader and spatial views.
+- Network visualisation and label readability.
+- Interface behaviour on a sample research database.
+
+Known interface limitations include English text generated internally by Streamlit's file-upload component.
+
+### 1.2.0 manual verification requirements
+
+The following must be checked again:
+
+| Interface area | Required check |
+|---|---|
+| Reader | Text selection and annotation |
+| Corrections | Editing, commentary and correction history |
+| Taxonomy | Category editing and merging |
+| Relationships | Relationship-type editing and merging |
+| Candidate Review | Bulk decisions and review operations |
+| Entity Catalogue | Editing and category assignment |
+| Spatial Analysis | Layer controls and spatial operations |
+| Locations | Multiple geometries and historical periods |
+| Raster views | Raster display and band selection |
+| Map views | 2D, 2.5D, 3D and globe |
+| Settings | Language, theme and configuration |
+| Export | File generation and download |
+
+**Verification status:** Earlier interface checks are documented. A complete manual regression pass of the new 1.2.0 functionality is not yet recorded.
+
+## 7. GIS and Spatial Interoperability
+
+The previous report documents substantial testing of spatial functionality.
+
+### 7.1 Previously documented checks
+
+- GeoPackage export and read-back.
+- Shapefile, KML, GPX, GML, TopoJSON, GeoJSON and CSV interoperability.
+- Independent format inspection using GDAL through pyogrio.
+- GeoTIFF placement and raster display.
+- Map layers and spatial visualisation.
+- TIN generation from sample points.
+- Spatial SQL execution and safeguards.
+- Map-printing and PDF/SVG output.
+
+### 7.2 Previously documented limitations
+
+The earlier testing environment could not fully verify:
+
+- Live map tiles from Esri, OpenTopoMap and AWS.
+- Terrain-height retrieval over a real network connection.
+- Large raster files.
+- Hyperspectral files containing hundreds of bands.
+
+These limitations remain relevant until separately verified.
+
+## 8. External Services and Network Behaviour
+
+ANVAYA uses external services for selected research operations.
+
+Previously documented services include:
+
+| Service | Earlier verification |
+|---|---|
+| World Historical Gazetteer | Live requests tested |
+| Natural Earth | Live requests tested |
+| Wikidata | Not tested live in the previous round |
+| OpenStreetMap Overpass | Not tested live in the previous round |
+| Nominatim | Not tested live in the previous round |
+| geoBoundaries | Not tested live in the previous round |
+| CARTO | Not fully verified |
+| Esri World Imagery | Not fully verified |
+| OpenTopoMap | Not fully verified |
+| AWS Terrain Tiles | Not fully verified |
+
+Network-dependent functionality should fail clearly and safely when a service is unavailable.
+
+ANVAYA's privacy documentation also identifies that opening a map with an online background can reveal the viewed geographical area and the user's IP address to the map-tile provider.
+
+## 9. Installation and Compatibility
+
+The documented installation process requires:
+
+- Python 3.11 or later.
+- Installation of dependencies from `requirements.txt`.
+- Application startup through Streamlit.
+
+Development dependencies are provided through `requirements-dev.txt`, which includes pytest.
+
+The following release checks remain necessary:
+
+1. Create a clean Python environment.
+2. Install the application dependencies.
+3. Install development dependencies.
+4. Initialise a new database.
+5. Launch the application.
+6. Confirm that the application starts without errors.
+7. Import a sample Bengali document.
+8. Complete a basic annotation and export workflow.
+9. Test the application using an existing database from an earlier version.
+10. Verify that database migration and backup operations behave correctly.
+
+**Verification status:** Installation instructions are documented. A fresh installation test against the current release revision has not been established.
+
+## 10. Known Limitations
+
+The following limitations are documented in the existing technical documentation and should remain visible to users.
+
+### 10.1 Text and recognition
+
+- Documents are imported as Markdown or plain text.
+- Recognition is rule-based and lexicon-based.
+- Recognition proposes candidates; researchers make the final decisions.
+- No machine-learning recognition model is currently included.
+
+### 10.2 TEI interoperability
+
+- TEI exports are checked for XML well-formedness.
+- Validation against the TEI P5 schema or a project-specific ODD is not currently established.
+
+### 10.3 Spatial functionality
+
+- Natural Earth data is relatively coarse and is not suitable for village-level boundary accuracy.
+- Natural Earth and geoBoundaries data should not be treated as official Survey of India boundaries.
+- Large spatial layers can affect performance.
+- The documented maximum layer size is 20,000 features.
+- Very large and hyperspectral raster datasets have not been fully tested.
+
+### 10.4 Privacy and deployment
+
+- The World Historical Gazetteer token is documented as being stored in plain text in `anvaya_settings.json`.
+- Online map backgrounds make requests to external providers.
+- The application is designed for one researcher on one computer.
+- SQLite is not intended as a shared multi-user database.
+
+These are documented limitations, not necessarily defects introduced by version 1.2.0.
+
+## 11. Release Verification Action Plan
+
+The following work is required before the report can be marked complete.
+
+| Priority | Required action | Completion condition |
 |---|---|---|
-| 5c Charts and images | anvaya-visuals | 449 passed |
-| 6a Deep map | anvaya-deepmap | 470 passed |
-| 6b Gazetteers | anvaya-gazetteers | 492 passed |
-| 6c Bilingual pages and documentation | anvaya-1.0 | 495 passed |
+| Critical | Run full pytest suite | Actual test results recorded |
+| Critical | Fix relationship-type merge test | Test exercises a real relationship |
+| Critical | Verify database integrity | No unintended record loss or corruption |
+| High | Test scholarly corrections | Correction, undo and redo verified |
+| High | Test taxonomy operations | Merging preserves dependent records |
+| High | Test GIS and raster workflows | Import, display and export verified |
+| High | Test application startup | Clean installation succeeds |
+| High | Test English and Bengali interfaces | No new rendering or interaction failures |
+| Medium | Verify external integrations | Errors handled safely and clearly |
+| Medium | Update documentation | Actual results and limitations recorded |
 
-On the researcher's Windows computer each installer runs the suite itself after applying the change on its new branch, and
-stops with a message if any test fails; `main` and the earlier branches are untouched either way.
+### Recommended test execution
 
-## 3. Checks in a browser
+Run from the repository root in a clean development environment:
 
-Run against a copy of the research database (read-only), in Chrome:
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+```
 
-- **Deep map:** narrative path, a layer and a note drawn; Reader → map → Reader round trip (যশোর → passage 504, page 21);
-  KML import, a suggested link, applied and written to the audit log; map image with layers saved and inspected.
-- **Charts:** every chart's PNG and JPEG inspected for Bengali shaping (vowel signs, conjuncts, spaces between words),
-  overlapping titles and legends, and integer axes.
-- **Network:** names on the network image do not overlap; the number of hidden names is stated.
-- **Bengali interface:** every page and every tab scanned for English text. What remains is: page names shown in English
-  beneath the Bengali title (by design, when “show the other language's term” is on), data (names, document titles,
-  relationship types as entered), icon names read by the scanner, abbreviations (CSV, JSON, TEI, WHG, PNG) and the file-upload
-  box's own text (see limitations).
+Record the following information from the actual execution:
 
-## 4. Live network checks
+- Date and time.
+- Git commit SHA.
+- Operating system.
+- Python version.
+- Dependency versions.
+- Total collected tests.
+- Passed tests.
+- Failed tests.
+- Skipped tests.
+- Warnings.
+- Execution duration.
 
-| Service | Checked | How |
-|---|---|---|
-| World Historical Gazetteer | Yes | From the researcher's browser: reconciliation request answered 200 with candidates; the place API returned a Linked Places record. The token was read by the page script and never shown. |
-| Natural Earth (GitHub) | Yes | Rivers fetched for the Ganges area; India's point-of-view countries layer fetched. |
-| Settings → WHG token | Yes | Saved in Settings; a deliberately failing request showed its error plainly. |
-| OpenStreetMap Overpass, Nominatim | No | Not reachable from the test environment; covered by recorded responses only. |
-| geoBoundaries | No | As above. |
-| Wikidata | No (this round) | As above; unchanged since earlier stages except the User-Agent text. |
-| CARTO base map | No | Tiles are loaded by the browser; behaviour with no internet (blank background) follows from pydeck. |
+Do not copy the previous 542-test result into the current-release result field.
 
-## 5. Known limitations
+## 12. Final Assessment
 
-- **Online sources not tested live** (Overpass, Nominatim, geoBoundaries, Wikidata in this round): a change in a service's
-  answer would show as an error message, not wrong data, because answers are parsed strictly; but it has not been seen.
-- **Natural Earth is coarse** (1:10 million): good for context, not for village-level work.
-- **Boundaries:** neither Natural Earth's India view nor geoBoundaries is the Survey of India boundary. Maps for
-  publication in India should use an imported official boundary.
-- **The file-upload box** shows Streamlit's own text (“Drag and drop file here”, the size limit per file) in English;
-  Streamlit does not allow it to be translated.
-- **Documents:** only Markdown and plain-text files are imported.
-- **TEI:** exports are checked for well-formedness, not validated against TEI P5 or an ODD.
-- **Recognition** is rule- and list-based; it proposes, and the researcher decides. There is no machine-learning model.
-- **WHG token** is stored as plain text in `anvaya_settings.json`.
-- **Very large layers:** a layer holds at most 20,000 features, and layers with many thousands of features slow the map.
-- **One user at a time:** the app is meant to run on one computer for one researcher; SQLite is not shared.
+ANVAYA 1.2.0 represents a substantial expansion of the application's research capabilities.
 
-## 6. Stages 7a–7c (locations, GIS formats, rasters and views)
+The earlier development stages have documented automated testing, browser verification, GIS interoperability and spatial workflows. The repository also contains dedicated tests for several of the newer correction and taxonomy features.
 
-Run on 12 December 2026, Linux, Python 3.13, Streamlit 1.67, tifffile 2026.9, imagecodecs 2026.11, pyproj 3.8.
+However, the current release still requires a fresh full-suite execution, stronger verification of relationship-type merging, and manual regression testing of the new workflows.
 
-**Automated tests: 542 passed, 0 failed** (new: `test_locations.py` 14, `test_geo_formats.py` 18, `test_rasters_views.py` 15).
-Each installer was applied to a fresh clone of the previous stage (7a on GitHub `main`) and the full suite run there.
+### Release verification decision
 
-Checked in a browser, on a copy of the research database:
+**Status: Verification pending.**
 
-- Review locations: namesake candidates numbered on the map, a decision applied from the table (approve as main); the
-  location editor; the Places and shapes table with shape and waiting counts.
-- Layers: a point layer coloured by value; a TIN made from 40 points and drawn with its value colours; download formats.
-- Export: GeoPackage prepared and downloaded; its tables read back.
-- Every export format read back by ANVAYA's own importer, and independently by GDAL (pyogrio, used for this check only):
-  GeoPackage, Shapefile, KML, GPX, GML, TopoJSON, GeoJSON, CSV.
-- Rasters: a compressed UTM (EPSG:32645) GeoTIFF uploaded in the browser, placed at the expected longitude and latitude and
-  drawn on the map; its display image served by the app.
-- Views: 2D, 2.5D (columns), globe and 3D terrain rendered without errors. Satellite, Hybrid and Topographic backgrounds and
-  the terrain tiles were **requested** from Esri, OpenTopoMap and AWS as expected, but the test environment blocks those
-  hosts, so the tiles themselves were not seen; on the researcher's computer they should load.
-- Print layout: preview drawn; an A4 landscape PDF saved (1 page, A4). Bengali in PDF and SVG output checked visually at
-  high resolution (conjuncts and vowel signs shaped).
-- Spatial SQL: an example query run, results on a map; writes and runaway queries refused.
+This report is a release-audit document, not a statement that all tests have passed.
 
-Not checked: the background tiles and terrain heights over a real connection (see above); rasters larger than a few
-megabytes; hyperspectral files with hundreds of bands (handled by reducing the display grid, not tested with a real file).
+The report should be updated after the complete test suite and manual verification have been performed against the final release commit.
+
+---
+
+**Prepared for:** ANVAYA | অন্বয়  
+**Report:** Regression & Release Verification Report  
+**Version:** 1.2.0  
+**Audited revision:** `6220c13a049976a20c25cc9421a74c10b21d8b32`
+
+**Principle:** Report only what has been tested. Preserve the distinction between verified functionality, historical test evidence, and outstanding work.
