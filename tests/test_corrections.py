@@ -137,9 +137,26 @@ def test_annotating_a_span_whose_annotation_was_deleted_restores_it(world):
 def test_merge_relationship_types_keeps_relationships(world):
     path, doc, prof, _c, river, town, _ps = world
     with db.get_connection(path) as c:
-        types = [r["type_id"] for r in db.get_relationship_types(c, prof)][:2]
-        rid = db.save_relationship(c, river, town, types[0], "flows by") if hasattr(db, "save_relationship") else None
-        n = cx.merge_relationship_types(c, [types[0]], types[1])
-        assert not c.execute("SELECT 1 FROM relationship_types WHERE type_id=?", (types[0],)).fetchone()
-        if rid:
-            assert n == 1 and c.execute("SELECT type_id FROM relationships").fetchone()[0] == types[1]
+        def make(name):
+            return db.save_relationship_type(c, profile_id=prof, group_name="Regression test", name=name,
+                                             description=name + " description", directed=1)
+        src_a, src_b, target, other = make("Merge source A"), make("Merge source B"), make("Merge target"), make("Unrelated type")
+        r1 = db.save_relationship(c, river, town, src_a, "flows by", doc_id=doc, confidence="high", research_assessment="supported")
+        r2 = db.save_relationship(c, town, river, src_b, "on the bank of", doc_id=doc, confidence="low")
+        r3 = db.save_relationship(c, river, town, other, "unrelated", doc_id=doc)
+        before = {r["relationship_id"]: dict(r) for r in c.execute("SELECT * FROM relationships")}
+
+        assert cx.merge_relationship_types(c, [src_a, src_b], target) == 2
+
+        after = {r["relationship_id"]: dict(r) for r in c.execute("SELECT * FROM relationships")}
+        assert set(after) == set(before)
+        for rid in (r1, r2):
+            assert after[rid]["type_id"] == target
+            assert {k: v for k, v in after[rid].items() if k != "type_id"} == {k: v for k, v in before[rid].items() if k != "type_id"}
+        assert (after[r1]["source_entity_id"], after[r1]["target_entity_id"]) == (river, town)
+        assert (after[r2]["source_entity_id"], after[r2]["target_entity_id"]) == (town, river)
+        assert after[r3] == before[r3]
+        gone = [r[0] for r in c.execute("SELECT type_id FROM relationship_types WHERE type_id IN (?, ?)", (src_a, src_b))]
+        assert gone == []
+        assert c.execute("SELECT COUNT(*) FROM relationship_types WHERE type_id IN (?, ?)", (target, other)).fetchone()[0] == 2
+        assert cx.merge_relationship_types(c, [target], target) == 0
