@@ -113,7 +113,7 @@ def _annotate_tab(doc_id, sel, text, start, end, profile_id, categories, entitie
             st.session_state["reader_flash"] = t("reader.annotate.saved", surface=surface) + (
                 " " + i18n.tr("Also marked {count} other place(s).", count=more) if more else "")
             st.rerun()
-        except (ValueError, db.OffsetValidationError) as exc:
+        except (ValueError, db.OffsetValidationError, db.DuplicateMentionError) as exc:
             st.error(str(exc))
 
 

@@ -416,6 +416,13 @@ def save_mention(conn, *, entity_id, doc_id, passage_id, surface_form, char_star
         (entity_id, passage_id, char_start, char_end)).fetchone()
     if duplicate is not None:
         raise DuplicateMentionError(f"This entity is already linked to this span as {duplicate['mention_id']}.")
+    trashed = conn.execute("SELECT mention_id FROM mentions WHERE entity_id = ? AND passage_id = ? AND char_start = ? AND char_end = ? AND deleted_at IS NOT NULL",
+                           (entity_id, passage_id, char_start, char_end)).fetchone()
+    if trashed:  # the same annotation was deleted earlier (e.g. before a text correction): restore it
+        conn.execute("UPDATE mentions SET deleted_at = NULL, surface_form = ?, note = COALESCE(?, note) WHERE mention_id = ?",
+                     (surface_form, note, trashed["mention_id"]))
+        log_audit(conn, "mentions", trashed["mention_id"], "restored", None, surface_form)
+        return trashed["mention_id"]
     mention_id = next_mention_id(conn)
     conn.execute("INSERT INTO mentions (mention_id, entity_id, doc_id, passage_id, surface_form, char_start, char_end, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                  (mention_id, entity_id, doc_id, passage_id, surface_form, char_start, char_end, note, utc_now()))

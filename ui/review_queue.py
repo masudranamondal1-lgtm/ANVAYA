@@ -112,10 +112,10 @@ def _wikidata_panel(doc_id: str, groups, cat_name) -> None:
         for g in groups:
             entry = found.get(g["surface_form"])
             items = wikidata_lookup.useful_items(entry)
-            if items and wikidata_lookup.agrees(items[0], cat_name.get(g["category_id"])):
-                agreeing.append((g, {**entry, "items": items}))
+            if items:
+                agreeing.append((g, {**entry, "items": items}, wikidata_lookup.agrees(items[0], cat_name.get(g["category_id"]))))
         if agreeing:
-            with st.expander(t("review.wd.bulk.title", count=i18n.num(len(agreeing)))):
+            with st.expander(t("review.wd.bulk.title", count=i18n.num(len(agreeing))), expanded=True):
                 _bulk_accept(doc_id, agreeing, cat_name)
 
 
@@ -139,17 +139,27 @@ def _bulk_accept(doc_id, agreeing, cat_name) -> None:
     with db.get_connection() as conn:
         entities = [dict(e) for e in db.get_entities(conn, profile_id)]
     rows, plans = [], []
-    for g, entry in agreeing:
+    for g, entry, fits in agreeing:
         item, form = entry["items"][0], entry.get("form") or g["surface_form"]
         match_id, _how = variants.match_entity(form, entities)
         by_id = {e["entity_id"]: e for e in entities}
         action = t("review.wd.bulk.link", name=by_id[match_id]["canonical_name"]) if match_id else t("review.wd.bulk.create", name=form)
         plans.append({"g": g, "item": item, "form": form, "match": match_id})
-        rows.append({t("review.wd.col.use"): True, i18n.tr("Reject"): False, t("review.wd.col.word"): g["surface_form"], t("review.wd.col.times"): g["n"],
+        rows.append({t("review.wd.col.use"): fits, i18n.tr("Reject"): False, i18n.tr("Category agrees"): fits, t("review.wd.col.word"): g["surface_form"], t("review.wd.col.times"): g["n"],
                      t("review.wd.col.item"): f"{item.get('label_bn') or item.get('label_en')} ({item['qid']})",
                      t("review.wd.col.desc"): item.get("description") or "", t("review.wd.col.action"): action})
     frame = pd.DataFrame(rows)
-    edited = st.data_editor(frame, hide_index=True, width="stretch", key=f"wd_bulk_{doc_id}",
+    st.caption(i18n.tr("Tick Use to accept or Reject to refuse; the buttons below apply to every ticked row."))
+    b1, b2, b3 = st.columns(3)
+    bulk_key = f"wd_bulk_v_{doc_id}"
+    for col, label, use, rej in ((b1, i18n.tr("Use all"), True, False), (b2, i18n.tr("Reject all"), False, True),
+                                 (b3, i18n.tr("Clear all"), False, False)):
+        if col.button(label, key=f"wd_all_{label}_{doc_id}", width="stretch"):
+            st.session_state[bulk_key] = (st.session_state.get(bulk_key, (0,))[0] + 1, use, rej)
+    v = st.session_state.get(bulk_key)
+    if v and len(v) == 3:
+        frame[t("review.wd.col.use")], frame[i18n.tr("Reject")] = v[1], v[2]
+    edited = st.data_editor(frame, hide_index=True, width="stretch", key=f"wd_bulk_{doc_id}_{v[0] if v else 0}",
                             disabled=[c for c in frame.columns if c not in (t("review.wd.col.use"), i18n.tr("Reject"))])
     refuse = edited[i18n.tr("Reject")].tolist()
     chosen = [p for p, use, no in zip(plans, edited[t("review.wd.col.use")].tolist(), refuse) if use and not no]
@@ -228,6 +238,12 @@ def render_table(doc_id: str, profile_id: int, categories, min_conf: float) -> N
         meta.append({"g": g, "match": match_id, "agree": agree})
     frame = pd.DataFrame(rows)
     labels = {"": "—", "accept": t("table.accept"), "reject": t("table.reject"), "never": t("table.never")}
+    a1, a2 = st.columns([3, 1.3], vertical_alignment="bottom")
+    every = a1.selectbox(i18n.tr("Set the same decision for every word in the table"), list(labels), format_func=labels.get, key=f"tbl_every_{doc_id}")
+    if a2.button(i18n.tr("Fill the Decision column"), key=f"tbl_every_go_{doc_id}", width="stretch"):
+        st.session_state[f"tbl_all_{doc_id}"] = every
+        st.session_state[f"tbl_v_{doc_id}"] = st.session_state.get(f"tbl_v_{doc_id}", 0) + 1
+    frame["decision"] = st.session_state.get(f"tbl_all_{doc_id}", "")
     frame["decision"] = frame["decision"].map(labels)
     version = st.session_state.get(f"tbl_v_{doc_id}", 0)
     edited = st.data_editor(

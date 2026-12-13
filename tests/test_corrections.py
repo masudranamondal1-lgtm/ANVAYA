@@ -122,3 +122,13 @@ def test_an_edit_cutting_across_an_annotation_is_refused(world):
     with db.get_connection(path) as c:
         with pytest.raises(ValueError):
             cx.edit_text(c, ps[0], 6, "তী নদী", "তি নদি", kind="typo", reason="x")
+
+
+def test_annotating_a_span_whose_annotation_was_deleted_restores_it(world):
+    path, doc, _p, _c, river, _t, ps = world
+    with db.get_connection(path) as c:
+        mid = _mentions(c, river)[0]["mention_id"]
+        ops.trash_mention(c, mid)
+        again = db.save_mention(c, entity_id=river, doc_id=doc, passage_id=ps[0], surface_form="ইচ্ছামতী", char_start=0, char_end=8)
+        assert again == mid and len(_mentions(c, river)) == 1
+        assert len(ops.linked_pending(c, doc)) == ops.linked_pending_count(c, doc)

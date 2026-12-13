@@ -255,3 +255,36 @@ def wikidata_reject(doc_id: str, plans: list[dict], chosen_flags: list[bool]) ->
         cx.reject_wikidata(picked, everywhere)
         st.session_state["ai_review_flash"] = tr("{count} suggestion(s) rejected; they will not be suggested again.", count=len(picked))
         st.rerun()
+
+
+# ---------------------------------------------------------------- Entity Catalogue → edit in a table
+def catalogue_editor(profile_id: int, categories, entity_ids) -> None:
+    """Correct spellings (Ocan → Ocean) and categories of the listed entities in one table.
+    Mentions, relationships and identifiers stay attached; the text itself is not changed."""
+    if not entity_ids:
+        return
+    cat_label = {c["category_id"]: i18n.category(c["name"]) for c in categories}
+    label_cat = {v: k for k, v in cat_label.items()}
+    with db.get_connection() as conn:
+        ents = {e["entity_id"]: dict(e) for e in db.get_entities(conn, profile_id)}
+    ids = [i for i in entity_ids if i in ents]
+    with st.expander(tr("Edit names and categories in a table ({count})", count=len(ids))):
+        frame = pd.DataFrame([{"id": i, "name": ents[i]["canonical_name"], "category": cat_label.get(ents[i]["category_id"], "")}
+                              for i in ids])
+        edited = st.data_editor(frame, hide_index=True, width="stretch", disabled=["id"], key="cx_cat_tbl",
+                                column_config={"name": st.column_config.TextColumn(tr("Canonical name"), required=True),
+                                               "category": st.column_config.SelectboxColumn(tr("Category"), options=list(label_cat), required=True)})
+        changes = [(r["id"], r["name"].strip(), label_cat.get(r["category"])) for _i, r in edited.iterrows()
+                   if r["name"].strip() != ents[r["id"]]["canonical_name"] or label_cat.get(r["category"]) != ents[r["id"]]["category_id"]]
+        if st.button(tr("Save {count} change(s)", count=len(changes)), type="primary", disabled=not changes, key="cx_cat_tbl_go"):
+            try:
+                with db.get_connection() as conn:
+                    for eid, name, cid in changes:
+                        old = ents[eid]["canonical_name"]
+                        entity_ops.update_entity(conn, eid, canonical_name=name, category_id=cid)
+                        if name != old:
+                            entity_ops.add_aliases(conn, eid, [old])
+                st.success(tr("{count} entities updated. The old spelling is kept as a variant.", count=len(changes)))
+                st.rerun()
+            except ValueError as exc:
+                st.error(str(exc))

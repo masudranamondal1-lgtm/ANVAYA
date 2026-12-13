@@ -808,6 +808,10 @@ def page_ai_review() -> None:
                 n = entity_ops.clear_linked_pending(conn, doc_id)
             st.session_state["ai_review_flash"] = t("review.dup.done", count=i18n.num(n))
             st.rerun()
+        with st.expander(i18n.tr("Show these {count}", count=i18n.num(dup))):
+            with db.get_connection() as conn:
+                st.dataframe(pd.DataFrame(entity_ops.linked_pending(conn, doc_id))[["surface_form", "passage_id", "context"]],
+                             hide_index=True, width="stretch")
     views = ["Review table", "Review by word (recommended)", "One by one", "Decisions & corrections"]
     view_keys = {"Review table": "table", "Review by word (recommended)": "by_word", "One by one": "each", "Decisions & corrections": "decisions"}
     view = st.segmented_control(t("review.view"), views, default=views[0], key="ai_review_view",

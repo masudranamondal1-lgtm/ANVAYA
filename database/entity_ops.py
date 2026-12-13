@@ -670,6 +670,14 @@ def linked_pending_count(conn, doc_id) -> int:
     return conn.execute("SELECT COUNT(*) " + _LINKED_PENDING, (doc_id,)).fetchone()[0]
 
 
+def linked_pending(conn, doc_id) -> list[dict]:
+    """The pending suggestions counted by linked_pending_count, with their context."""
+    return [dict(r) for r in conn.execute(
+        "SELECT k.candidate_id, k.surface_form, k.passage_id, k.char_start, k.char_end, "
+        "(SELECT substr(p.plain_text, max(1, k.char_start - 39), k.char_end - k.char_start + 80) FROM passages p WHERE p.passage_id = k.passage_id) AS context "
+        + _LINKED_PENDING + " ORDER BY k.passage_id, k.char_start", (doc_id,))]
+
+
 def clear_linked_pending(conn, doc_id) -> int:
     """Remove those pending duplicates; linked mentions, accepted and rejected suggestions are untouched."""
     n = conn.execute("DELETE " + _LINKED_PENDING.replace("FROM entity_candidates k", "FROM entity_candidates AS k"), (doc_id,)).rowcount

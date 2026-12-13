@@ -95,7 +95,7 @@ def test_same_span_cannot_be_linked_twice_but_deleted_span_can_be_relinked(path)
             db.save_mention(c, entity_id=ids["river"], doc_id=ids["doc"], passage_id=ids["para"], surface_form="ইছামতী", char_start=0, char_end=6)
         db.delete_mention(c, ids["m1"])
         again = db.save_mention(c, entity_id=ids["river"], doc_id=ids["doc"], passage_id=ids["para"], surface_form="ইছামতী", char_start=0, char_end=6)
-        assert again != ids["m1"]
+        assert c.execute("SELECT deleted_at FROM mentions WHERE mention_id=?", (again,)).fetchone()[0] is None
 
 
 def test_mention_with_wrong_offsets_is_refused(path):
