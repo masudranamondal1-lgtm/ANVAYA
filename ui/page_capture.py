@@ -13,12 +13,13 @@ from utils import i18n
 _HTML = """<style>body{margin:0;font-family:system-ui,sans-serif}button{width:48%%;padding:7px 4px;border:1px solid #bbb;border-radius:8px;
 background:transparent;color:inherit;cursor:pointer;font-size:13px}button:hover{border-color:#2F6B55}#m{font-size:11px;opacity:.7;padding-top:4px}</style>
 <button id="p">%(png)s</button> <button id="j">%(jpeg)s</button><div id="m"></div>
-<script src="/app/static/vendor/html2canvas.min.js"></script>
 <script>
 const msg=document.getElementById('m');
+function lib(){return window.html2canvas?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='/app/static/vendor/html2canvas.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s);});}
 async function snap(fmt){
   try{
     msg.textContent='%(busy)s';
+    await lib();
     const doc=window.parent.document;
     const target=doc.querySelector('[data-testid="stMainBlockContainer"]')||doc.querySelector('[data-testid="stMain"]');
     const bg=window.parent.getComputedStyle(doc.querySelector('.stApp')||doc.body).backgroundColor||'#ffffff';

@@ -125,6 +125,36 @@ def read_tables(files: list[tuple[str, bytes]]) -> tuple[dict[str, list[dict]], 
     return tables, notes
 
 
+# ---------------------------------------------------------------- fast scan of the text
+class _Scan:
+    """Passages and existing marks of some documents, read once. Finding a name is then a search in memory, not a database query."""
+    def __init__(self, conn, doc_ids: list[str]):
+        self.docs = {}
+        for d in doc_ids:
+            taken: dict[str, list[tuple]] = {}
+            for m in conn.execute("SELECT passage_id, char_start, char_end FROM mentions WHERE doc_id=? AND deleted_at IS NULL", (d,)):
+                taken.setdefault(m["passage_id"], []).append((m["char_start"], m["char_end"]))
+            self.docs[d] = ([(p["passage_id"], p["plain_text"] or "") for p in conn.execute("SELECT passage_id, plain_text FROM passages WHERE doc_id=? ORDER BY sequence", (d,))], taken)
+
+    def find(self, doc_id: str, surface: str, claim: bool = False) -> list[dict]:
+        surface = (surface or "").strip()
+        if not surface:
+            return []
+        passages, taken = self.docs[doc_id]
+        out = []
+        for pid, text in passages:
+            i = text.find(surface)
+            while i >= 0:
+                e = i + len(surface)
+                busy = any(s0 is not None and s0 < e and i < e0 for s0, e0 in taken.get(pid, []))
+                if corrections._bounded(text, i, e) and not busy:
+                    out.append({"passage_id": pid, "start": i, "end": e, "context": text[max(0, i - 40):i] + "【" + surface + "】" + text[e:e + 40]})
+                    if claim:
+                        taken.setdefault(pid, []).append((i, e))
+                i = text.find(surface, i + 1)
+        return out
+
+
 # ---------------------------------------------------------------- plan
 def plan(conn, profile_id: int, tables: dict[str, list[dict]], doc_ids: list[str]) -> dict:
     cats = {_norm(c["name"]): c["category_id"] for c in db.get_categories(conn, profile_id)}
@@ -189,13 +219,15 @@ def plan(conn, profile_id: int, tables: dict[str, list[dict]], doc_ids: list[str
         for n in [e.get("name", "")] + re.split(r"[;,|]", e.get("aliases", "")):
             if n.strip():
                 names[n.strip()] = e.get("name")
+    scan = _Scan(conn, doc_ids)
     for n in dict.fromkeys(sorted(names, key=len, reverse=True)):
-        out["links"][n] = sum(len(corrections.occurrences(conn, d, n)) for d in doc_ids)
+        out["links"][n] = sum(len(scan.find(d, n)) for d in doc_ids)
     return out
 
 
 # ---------------------------------------------------------------- apply
 def apply(conn, profile_id: int, pl: dict, doc_ids: list[str]) -> dict:
+    conn.execute("PRAGMA busy_timeout = 30000")                # wait up to 30 s if something else is writing
     cats = {_norm(c["name"]): c["category_id"] for c in db.get_categories(conn, profile_id)}
     ids: dict[str, str] = {}
     for e in db.get_entities(conn, profile_id):
@@ -249,9 +281,10 @@ def apply(conn, profile_id: int, pl: dict, doc_ids: list[str]) -> dict:
         done["places"] += 1
 
     pairs = sorted(((n, e) for e, ns in aliases_of.items() for n in ns), key=lambda p: len(p[0]), reverse=True)
+    scan = _Scan(conn, doc_ids)
     for name, eid in pairs:                                   # longest first; spans already marked are not marked twice
         for d in doc_ids:
-            done["links"] += corrections.link_occurrences(conn, d, eid, name, corrections.occurrences(conn, d, name))
+            done["links"] += corrections.link_occurrences(conn, d, eid, name, scan.find(d, name, claim=True))
     done["batch"] = _record_batch(conn, list(aliases_of), doc_ids)
     return done
 
@@ -345,7 +378,8 @@ def relink(conn, batch: dict, entity_ids: list[str] | None = None) -> int:
         if e:
             names += [(n, eid) for n in [e["canonical_name"]] + [a.strip() for a in re.split(r"[;,|]", e["alt_names"] or "") if a.strip()]]
     total = 0
+    scan = _Scan(conn, batch["docs"])
     for name, eid in sorted(names, key=lambda p: len(p[0]), reverse=True):
         for d in batch["docs"]:
-            total += corrections.link_occurrences(conn, d, eid, name, corrections.occurrences(conn, d, name))
+            total += corrections.link_occurrences(conn, d, eid, name, scan.find(d, name, claim=True))
     return total
