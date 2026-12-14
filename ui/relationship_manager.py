@@ -43,7 +43,9 @@ def render(profile_id: int, documents) -> None:
     with db.get_connection() as conn:
         rows = ops.entity_frequency(conn, profile_id)
         types = ops.relationship_type_usage(conn, profile_id)
-    tab_add, tab_suggest, tab_browse, tab_types = st.tabs([i18n.tr('➕ Add relationship'), i18n.tr('💡 Suggestions (co-occurrence)'), i18n.tr('📋 Browse, edit & delete'), i18n.tr('🏷️ Relationship types')])
+    tab_add, tab_suggest, tab_browse, tab_types, tab_all = st.tabs([i18n.tr('➕ Add relationship'), i18n.tr('💡 Suggestions (co-occurrence)'), i18n.tr('📋 Browse, edit & delete'), i18n.tr('🏷️ Relationship types'), i18n.tr('All relationships')])
+    with tab_all:
+        _render_all()
     with tab_types:
         _render_types(profile_id, types)
     if len(rows) < 2:
@@ -62,6 +64,26 @@ def render(profile_id: int, documents) -> None:
         _render_suggestions(profile_id, types, documents)
     with tab_browse:
         _render_browse(rows, types, documents)
+
+
+def _render_all() -> None:
+    """Every active relationship in one read-only table, with a count per type and a download."""
+    import pandas as pd
+    with db.get_connection() as conn:
+        rels = [dict(r) for r in db.get_relationships(conn)]
+    if not rels:
+        st.info(i18n.tr('No relationships yet. Add one in ➕ Add relationship or 💡 Suggestions.'))
+        return
+    df = pd.DataFrame([{i18n.tr("Source"): r["source_name"], i18n.tr("Type"): r["type_name"], i18n.tr("Target"): r["target_name"],
+                        i18n.tr("Document"): r["doc_id"] or "", i18n.tr("Confidence"): r["confidence"] or "", i18n.tr("Description"): r["description"] or ""} for r in rels])
+    st.metric(i18n.tr("Relationships"), len(df))
+    counts = df[i18n.tr("Type")].value_counts()
+    st.caption(" · ".join(f"{k}: {v}" for k, v in counts.items()))
+    q = st.text_input(i18n.tr("Search"), key="ra_all_q")
+    if q.strip():
+        df = df[df.apply(lambda row: q.strip().lower() in " ".join(map(str, row.values)).lower(), axis=1)]
+    st.dataframe(df, hide_index=True, width="stretch")
+    st.download_button(i18n.tr("Download as CSV"), df.to_csv(index=False).encode("utf-8-sig"), "anvaya_relationships.csv", mime="text/csv", key="ra_all_dl")
 
 
 # ------------------------------------------------------------------ add

@@ -40,6 +40,9 @@ def render(profile) -> None:
     d1, d2 = st.columns(2)
     d1.download_button(tr("Download a template (Excel)"), template, "anvaya_import_template.xlsx", key="bi_tpl", width="stretch")
     d2.download_button(tr("Download your current data in this layout"), current, "anvaya_entities_relationships_places.xlsx", key="bi_cur", width="stretch")
+    if st.session_state.get("bi_done"):
+        st.success(tr("Imported: {entities} entities, {relationships} relationships, {places} places; {links} names marked in the text.", **st.session_state.pop("bi_done")))
+    review_panel(expanded=True)
     files = st.file_uploader(tr("Excel or CSV file(s)"), type=["xlsx", "csv", "tsv"], accept_multiple_files=True, key="bi_files")
     doc_ids, label = _scope_docs()
     if not files:
@@ -81,6 +84,37 @@ def render(profile) -> None:
             with db.get_connection() as conn:
                 done = bi.apply(conn, pid, pl, doc_ids)
             st.session_state.pop("bi_plan", None)
-            st.success(tr("Imported: {entities} entities, {relationships} relationships, {places} places; {links} names marked in the text.", **done))
+            st.session_state["bi_done"] = {k: v for k, v in done.items() if k != "batch"}
+            st.rerun()
         except Exception as exc:
             st.error(str(exc))
+
+
+def review_panel(expanded: bool = False) -> None:
+    """What the latest imports brought in, with how many places each name is marked in the text. Shown in Entity Catalogue and Candidate Review."""
+    with db.get_connection() as conn:
+        found = bi.batches(conn, 5)
+    if not found:
+        return
+    with st.expander(tr("Imported from a file - review"), expanded=expanded):
+        pick = st.selectbox(tr("Import"), range(len(found)), format_func=lambda i: f"{found[i]['when'][:16]} - {len(found[i]['entities'])} " + tr("entities"), key="bi_rev_pick")
+        batch = found[pick]
+        with db.get_connection() as conn:
+            rows = bi.review_rows(conn, batch)
+        if not rows:
+            st.caption(tr("None of these entities is active any more."))
+            return
+        unmarked = [r for r in rows if r["marks"] == 0]
+        c = st.columns(3)
+        c[0].metric(tr("Entities"), len(rows))
+        c[1].metric(tr("Marked in the text"), len(rows) - len(unmarked))
+        c[2].metric(tr("Not found in the text"), len(unmarked))
+        df = pd.DataFrame([{tr("Name"): r["name"], tr("Category"): r["category"], tr("Marks in the text"): r["marks"],
+                            tr("Relationships"): r["relationships"], tr("Place"): "yes" if r["has_place"] else ""} for r in rows])
+        st.dataframe(df, hide_index=True, width="stretch")
+        if unmarked:
+            st.caption(tr("Names with no marks may be spelt differently in the text; add the text's spelling as an alias in the Entity Catalogue."))
+        if st.button(tr("Mark names in the text again"), key="bi_relink"):
+            with db.get_connection() as conn:
+                n = bi.relink(conn, batch)
+            st.success(tr("{count} new marks added.", count=n))

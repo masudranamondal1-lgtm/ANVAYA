@@ -202,6 +202,7 @@ def apply(conn, profile_id: int, pl: dict, doc_ids: list[str]) -> dict:
     for name, eid in pairs:                                   # longest first; spans already marked are not marked twice
         for d in doc_ids:
             done["links"] += corrections.link_occurrences(conn, d, eid, name, corrections.occurrences(conn, d, name))
+    done["batch"] = _record_batch(conn, list(aliases_of), doc_ids)
     return done
 
 
@@ -245,3 +246,56 @@ def export_workbook(conn, profile_id: int, template: bool = False) -> bytes:
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+# ---- review of what an import brought in (kept in the audit log; no new table) ----
+def _record_batch(conn, ids: list[str], doc_ids: list[str]) -> str:
+    import json
+    from datetime import datetime
+    batch = datetime.now().strftime("%Y%m%d-%H%M%S")
+    db.log_audit(conn, "bulk_import", batch, "imported", new_value=json.dumps({"entities": ids, "docs": doc_ids}), origin="bulk_import")
+    return batch
+
+
+def batches(conn, limit: int = 10) -> list[dict]:
+    """Recent imports, newest first: batch id, when, entity ids, document ids."""
+    import json
+    out = []
+    for r in conn.execute("SELECT record_id, timestamp, new_value FROM audit_log WHERE record_type='bulk_import' ORDER BY log_id DESC LIMIT ?", (limit,)):
+        try:
+            d = json.loads(r["new_value"])
+        except Exception:
+            continue
+        out.append({"batch": r["record_id"], "when": r["timestamp"], "entities": d.get("entities", []), "docs": d.get("docs", [])})
+    return out
+
+
+def review_rows(conn, batch: dict) -> list[dict]:
+    """For each imported entity: category, how many marks it has in the batch's documents, relationships, coordinates."""
+    docs = batch["docs"]
+    rows = []
+    for eid in batch["entities"]:
+        e = conn.execute("""SELECT e.canonical_name, e.alt_names, e.latitude, c.name AS category FROM entities e
+                            JOIN entity_categories c ON c.category_id = e.category_id WHERE e.entity_id=? AND e.deleted_at IS NULL""", (eid,)).fetchone()
+        if not e:
+            continue
+        marks = conn.execute(f"SELECT COUNT(*) FROM mentions WHERE entity_id=? AND deleted_at IS NULL AND doc_id IN ({','.join('?' * len(docs))})",
+                             [eid, *docs]).fetchone()[0] if docs else 0
+        rels = conn.execute("SELECT COUNT(*) FROM relationships WHERE deleted_at IS NULL AND (source_entity_id=? OR target_entity_id=?)", (eid, eid)).fetchone()[0]
+        rows.append({"entity_id": eid, "name": e["canonical_name"], "aliases": e["alt_names"] or "", "category": e["category"], "marks": marks,
+                     "relationships": rels, "has_place": e["latitude"] is not None})
+    return rows
+
+
+def relink(conn, batch: dict, entity_ids: list[str] | None = None) -> int:
+    """Mark names (and aliases) again in the batch's documents, only where nothing is marked yet."""
+    names: list[tuple[str, str]] = []
+    for eid in (entity_ids or batch["entities"]):
+        e = conn.execute("SELECT canonical_name, alt_names FROM entities WHERE entity_id=? AND deleted_at IS NULL", (eid,)).fetchone()
+        if e:
+            names += [(n, eid) for n in [e["canonical_name"]] + [a.strip() for a in re.split(r"[;,|]", e["alt_names"] or "") if a.strip()]]
+    total = 0
+    for name, eid in sorted(names, key=lambda p: len(p[0]), reverse=True):
+        for d in batch["docs"]:
+            total += corrections.link_occurrences(conn, d, eid, name, corrections.occurrences(conn, d, name))
+    return total

@@ -84,3 +84,22 @@ def test_wikidata_confirms_and_categorises_rule_based_suggestions(world, monkeyp
         rows = {r["surface_form"]: dict(r) for r in c.execute("SELECT * FROM entity_candidates")}
         assert rows["বনগাঁ"]["confidence_score"] == pytest.approx(0.75) and "Wikidata" in rows["বনগাঁ"]["recognition_method"]
         assert rows["অজানা"]["suggested_category_id"] == place and rows["অজানা"]["review_status"] == "pending"
+
+
+def test_import_is_recorded_for_review_and_can_be_relinked(tmp_path):
+    from database import db
+    path = tmp_path / "r.db"
+    db.init_db(path)
+    src = "# নদী\n\nইছামতী বনগাঁ পাশে।\n"
+    from modules import parser
+    with db.get_connection(path) as c:
+        doc = db.save_document(c, title="n", original_filename="n.md", source_text=src, passages=parser.parse_markdown(src), corpus_id=1)
+        prof = db.get_profiles(c)[0]["profile_id"]
+        cat = db.get_categories(c, prof)[0]["name"]
+        tables = {"entities": [{"name": "ইছামতী", "category": cat}, {"name": "অন্যনাম", "category": cat}], "relationships": [], "places": []}
+        done = bi.apply(c, prof, bi.plan(c, prof, tables, [doc]), [doc])
+        b = bi.batches(c)[0]
+        assert b["batch"] == done["batch"] and len(b["entities"]) == 2
+        rows = {r["name"]: r for r in bi.review_rows(c, b)}
+        assert rows["ইছামতী"]["marks"] == 1 and rows["অন্যনাম"]["marks"] == 0
+        assert bi.relink(c, b) == 0

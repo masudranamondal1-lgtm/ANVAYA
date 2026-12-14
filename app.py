@@ -516,6 +516,7 @@ def page_entities() -> None:
     tab_labels = [t(f"ent.tab.{k}") for k in ("catalogue", "profile", "variants", "places", "add", "documents", "identifiers")]
     if st.session_state.get("ent_tabs") not in tab_labels:
         st.session_state.pop("ent_tabs", None)          # e.g. after switching language
+    bulk_import_view.review_panel()
     view_tab, profile_tab, variants_tab, places_tab, add_tab, document_tab, external_tab = st.tabs(tab_labels, key="ent_tabs", on_change="rerun")
     with places_tab:
         place_data_tab.render(profile_id)
@@ -750,6 +751,7 @@ def page_ai_review() -> None:
     with db.get_connection() as conn:
         categories = db.get_categories(conn, profile_id)
         entities = db.get_entities(conn, profile_id)
+    bulk_import_view.review_panel()
     doc_options = make_document_options(documents)
     top1, top2 = st.columns([3, 1.3], vertical_alignment="bottom")
     selected_doc = top1.selectbox(t("reader.document"), list(doc_options), key="ai_review_doc_v2")
