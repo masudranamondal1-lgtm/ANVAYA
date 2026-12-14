@@ -5,7 +5,6 @@
 
 ## Unreleased - Digital Humanities charts and page images
 - Text Analysis: four new tabs - word cloud, words through the text (where each word stands and how often it occurs, part by part), entities marked in the same paragraph (heat map) and a style map (principal components of frequent-word use). All download as PNG or JPEG.
-- Every page except the Reader has "Page as PNG / JPEG" buttons that save the whole page (made in the browser; html2canvas, MIT, kept in static/vendor).
 - Reader: "Page as PNG / JPEG" draws the current page with the marked names highlighted in their category colours.
 - No database changes. Deferred: word trees, Burrows's Delta, sentiment arcs, arc diagrams, stemmata, topic models, timelines.
 

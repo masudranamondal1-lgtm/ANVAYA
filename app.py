@@ -23,7 +23,7 @@ from modules.bengali_nlp import span_editor
 from ui import theme, components, decorations, settings_page, help_page, dashboard_page, reader_page, nav, spatial_view, network_view, export_page, text_analysis_page, layers_view, entity_catalogue, relationship_manager, review_queue, lexicon_page, place_data_tab
 from database import entity_ops, repair as data_repair, lexicon as lexicon_store
 from utils import app_settings, i18n, version as app_version
-from ui import bengali_text, tokens, corrections_view, bulk_import_view, page_capture
+from ui import bengali_text, tokens, corrections_view, bulk_import_view
 from modules.bengali_nlp import variants as name_variants
 
 _FAVICON = Path(__file__).resolve().parent / "static" / "brand" / "anvaya-favicon.png"
@@ -1265,6 +1265,4 @@ try:
     navigation.run()
 finally:
     _render_sidebar_context(_CONTEXT_SLOT)  # after the page, so it shows the document just opened
-if getattr(navigation, "url_path", "") != "page_reader":
-    page_capture.render()
 components.footer(app_version.app_version())
