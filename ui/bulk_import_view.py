@@ -56,7 +56,9 @@ def render(profile) -> None:
         return
     pl = cur["plan"]
     for n in cur["notes"]:
-        st.warning(n)
+        (st.warning if ("skipped" in n or "only .xlsx" in n) else st.caption)(n)
+    if pl.get("new_categories"):
+        st.info(tr("These categories do not exist yet and will be created when you import: {names}", names=", ".join(pl["new_categories"])))
     new_e = [e for e in pl["entities"] if e["action"] == "create"]
     new_r = [r for r in pl["relationships"] if r["action"] == "create"]
     c = st.columns(4)

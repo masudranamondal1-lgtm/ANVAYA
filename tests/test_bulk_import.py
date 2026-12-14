@@ -28,7 +28,7 @@ def test_plan_reports_problems_and_apply_links_everything(world):
     path, doc, prof, cats = world
     place = next(c for c in cats if c.lower() == "place")
     bad = _tables(cats, place)
-    bad["entities"].append({"name": "X", "category": "No such", "aliases": "", "description": "", "wikidata_id": ""})
+    bad["entities"].append({"name": "X", "category": "", "aliases": "", "description": "", "wikidata_id": ""})
     bad["relationships"].append({"source": "ইছামতী", "type": "t", "target": "Nobody", "description": "", "confidence": ""})
     bad["places"].append({"name": "বনগাঁ", "latitude": "99", "longitude": "1", "note": ""})
     with db.get_connection(path) as c:
@@ -103,3 +103,23 @@ def test_import_is_recorded_for_review_and_can_be_relinked(tmp_path):
         rows = {r["name"]: r for r in bi.review_rows(c, b)}
         assert rows["ইছামতী"]["marks"] == 1 and rows["অন্যনাম"]["marks"] == 0
         assert bi.relink(c, b) == 0
+
+
+def test_other_column_names_numeric_confidence_and_new_categories(tmp_path):
+    from database import db
+    from modules import parser
+    path = tmp_path / "s.db"
+    db.init_db(path)
+    src = "# ক\n\nইছামতী বনগাঁ পাশে।\n"
+    files = [("ichhamati_entities.csv", "Entity,Kind,Alternative Names\nইছামতী,নদী-শ্রেণি,\nবনগাঁ,শহর,\n".encode()),
+             ("ichhamati_relationships.csv", "From,Relation,To,Certainty\nইছামতী,flows past,বনগাঁ,0.9\n".encode()),
+             ("ichhamati_places.csv", "Name,Lat,Lon\nবনগাঁ,23.19,88.83\n".encode())]
+    tables, notes = bi.read_tables(files)
+    assert len(tables["entities"]) == 2 and tables["relationships"][0]["confidence"] == "high" and tables["places"][0]["latitude"] == "23.19"
+    with db.get_connection(path) as c:
+        doc = db.save_document(c, title="n", original_filename="n.md", source_text=src, passages=parser.parse_markdown(src), corpus_id=1)
+        prof = db.get_profiles(c)[0]["profile_id"]
+        pl = bi.plan(c, prof, tables, [doc])
+        assert not pl["problems"] and set(pl["new_categories"]) == {"নদী-শ্রেণি", "শহর"}
+        done = bi.apply(c, prof, pl, [doc])
+        assert done["entities"] == 2 and done["relationships"] == 1 and done["places"] == 1 and done["categories"] == 2 and done["links"] == 2

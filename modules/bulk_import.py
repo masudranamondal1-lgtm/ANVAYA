@@ -30,8 +30,33 @@ def _norm(s) -> str:
     return " ".join(str(s or "").split()).casefold()
 
 
+_SYNONYMS = {
+    "name": ("name", "entity", "label", "canonical_name", "entity_name", "title", "নাম", "উপাদান"),
+    "category": ("category", "kind", "class", "entity_type", "entity_category", "শ্রেণি", "বর্গ"),
+    "aliases": ("aliases", "alias", "alt_names", "alternative_names", "alternate_names", "variants", "other_names", "উপনাম"),
+    "description": ("description", "notes", "note", "comment", "বিবরণ"),
+    "wikidata_id": ("wikidata_id", "wikidata", "qid", "wikidata_qid", "wikidata_identifier"),
+    "source": ("source", "from", "subject", "source_name", "source_entity", "source_entity_name"),
+    "target": ("target", "to", "object", "target_name", "target_entity", "target_entity_name"),
+    "type": ("type", "relation", "relationship", "relationship_type", "predicate", "type_name"),
+    "confidence": ("confidence", "certainty"),
+    "latitude": ("latitude", "lat", "y"),
+    "longitude": ("longitude", "lon", "lng", "long", "x"),
+}
+_CANON = {s: k for k, v in _SYNONYMS.items() for s in v}
+
+
+def _canon(h) -> str:
+    h = _norm(h).replace(" ", "_")
+    return _CANON.get(h, h)
+
+
 def _rows(header, rows):
-    head = [_norm(h).replace(" ", "_") for h in header]
+    head, seen = [], set()
+    for h in header:
+        c = _canon(h)
+        head.append("" if c in seen else c)                     # the first column with a given meaning wins
+        seen.add(c)
     for r in rows:
         if any(str(c).strip() for c in r if c is not None):
             yield {h: ("" if v is None else str(v).strip()) for h, v in zip(head, r) if h}
@@ -43,6 +68,23 @@ def _kind(head: set) -> str | None:
     if {"latitude", "longitude"} <= head:
         return "places"
     return "entities" if "name" in head else None
+
+
+def _fix(key: str, rows: list[dict]) -> list[dict]:
+    if key == "entities":
+        for r in rows:
+            if "category" not in r and "type" in r:
+                r["category"] = r.pop("type")
+    if key == "relationships":
+        for r in rows:
+            c = (r.get("confidence") or "").strip().lower()
+            try:
+                v = float(c)
+                c = "high" if v >= 0.75 else "medium" if v >= 0.4 else "low"
+            except ValueError:
+                pass
+            r["confidence"] = c if c in ("low", "medium", "high") else ""
+    return rows
 
 
 def read_tables(files: list[tuple[str, bytes]]) -> tuple[dict[str, list[dict]], list[str]]:
@@ -63,7 +105,8 @@ def read_tables(files: list[tuple[str, bytes]]) -> tuple[dict[str, list[dict]], 
                 rows = list(_rows(header, it))
                 key = key or _kind({h for r in rows[:1] for h in r})
                 if key:
-                    tables[key] += rows
+                    tables[key] += _fix(key, rows)
+                    notes.append(f"{name} · {ws.title}: {len(rows)} rows read as {key} (columns: {', '.join(sorted({h for r in rows[:1] for h in r}))})")
                 else:
                     notes.append(f"{name} · {ws.title}: not recognised, skipped")
         elif low.endswith((".csv", ".tsv")):
@@ -71,11 +114,12 @@ def read_tables(files: list[tuple[str, bytes]]) -> tuple[dict[str, list[dict]], 
             reader = csv.reader(io.StringIO(text), delimiter="\t" if low.endswith(".tsv") else ",")
             header = next(reader, None) or []
             rows = list(_rows(header, reader))
-            key = next((k for k in COLUMNS if k in low), None) or _kind({_norm(h).replace(" ", "_") for h in header})
+            key = _kind({_canon(h) for h in header}) or next((k for k in COLUMNS if k in low), None)
             if key:
-                tables[key] += rows
+                tables[key] += _fix(key, rows)
+                notes.append(f"{name}: {len(rows)} rows read as {key} (columns: {', '.join(h for h in dict.fromkeys(_canon(h) for h in header) if h)})")
             else:
-                notes.append(f"{name}: not recognised, skipped")
+                notes.append(f"{name}: not recognised, skipped (columns found: {', '.join(header)})")
         else:
             notes.append(f"{name}: only .xlsx, .csv and .tsv are read")
     return tables, notes
@@ -91,6 +135,7 @@ def plan(conn, profile_id: int, tables: dict[str, list[dict]], doc_ids: list[str
     types = {_norm(t["name"]): t["type_id"] for t in db.get_relationship_types(conn, profile_id)}
     out = {"entities": [], "relationships": [], "places": [], "problems": [], "links": {}}
     new_names: dict[str, str] = {}                              # normalised name → category label to create
+    out["new_categories"] = []
 
     for i, r in enumerate(tables["entities"], 2):
         name, cat = r.get("name", ""), r.get("category", "")
@@ -99,12 +144,14 @@ def plan(conn, profile_id: int, tables: dict[str, list[dict]], doc_ids: list[str
             continue
         if _norm(name) in ents:
             out["entities"].append({**r, "action": "exists", "entity_id": ents[_norm(name)]})
-        elif _norm(cat) not in cats:
-            out["problems"].append(f"Entities row {i} ({name}): unknown category '{cat}'")
+        elif not cat:
+            out["problems"].append(f"Entities row {i} ({name}): no category")
         elif r.get("wikidata_id") and not _QID.match(r["wikidata_id"]):
             out["problems"].append(f"Entities row {i} ({name}): '{r['wikidata_id']}' is not a Wikidata id like Q123")
         else:
-            out["entities"].append({**r, "action": "create", "category_id": cats[_norm(cat)]})
+            if _norm(cat) not in cats and cat not in out["new_categories"]:
+                out["new_categories"].append(cat)                # created when you press Import
+            out["entities"].append({**r, "action": "create", "category_id": cats.get(_norm(cat))})
             new_names[_norm(name)] = name
 
     known = lambda n: _norm(n) in ents or _norm(n) in new_names
@@ -132,9 +179,8 @@ def plan(conn, profile_id: int, tables: dict[str, list[dict]], doc_ids: list[str
         except (KeyError, ValueError, AssertionError):
             out["problems"].append(f"Places row {i} ({name}): latitude and longitude must be numbers (−90…90, −180…180)")
             continue
-        if not known(name) and place_cat is None:
-            out["problems"].append(f"Places row {i} ({name}): not in the entity list, and no 'Place' category to create it in")
-            continue
+        if not known(name) and place_cat is None and "Place" not in out["new_categories"]:
+            out["new_categories"].append("Place")
         out["places"].append({**r, "lat": lat, "lon": lon, "action": "create" if not known(name) else "locate",
                               "category_id": place_cat})
 
@@ -155,13 +201,17 @@ def apply(conn, profile_id: int, pl: dict, doc_ids: list[str]) -> dict:
     for e in db.get_entities(conn, profile_id):
         for n in [e["canonical_name"]] + [a for a in re.split(r"[;,|]", e["alt_names"] or "") if a.strip()]:
             ids.setdefault(_norm(n), e["entity_id"])
-    done = {"entities": 0, "relationships": 0, "places": 0, "links": 0, "types": 0}
+    done = {"entities": 0, "relationships": 0, "places": 0, "links": 0, "types": 0, "categories": 0}
+    from database import taxonomy_packs
+    for label in pl.get("new_categories", []):
+        cats[_norm(label)] = taxonomy_packs.create_category(conn, profile_id, label)
+        done["categories"] += 1
     aliases_of: dict[str, list[str]] = {}
 
     for r in pl["entities"]:
         alias = [a.strip() for a in re.split(r"[;,|]", r.get("aliases", "")) if a.strip()]
         if r["action"] == "create":
-            eid = entity_ops.create_entity(conn, profile_id, r["name"], r["category_id"], ", ".join(alias) or None, r.get("description") or None)
+            eid = entity_ops.create_entity(conn, profile_id, r["name"], r["category_id"] or cats[_norm(r["category"])], ", ".join(alias) or None, r.get("description") or None)
             done["entities"] += 1
         else:
             eid = r["entity_id"]
@@ -189,7 +239,7 @@ def apply(conn, profile_id: int, pl: dict, doc_ids: list[str]) -> dict:
 
     for r in pl["places"]:
         if _norm(r["name"]) not in ids:
-            eid = entity_ops.create_entity(conn, profile_id, r["name"], r["category_id"], None, r.get("note") or None)
+            eid = entity_ops.create_entity(conn, profile_id, r["name"], r["category_id"] or cats[_norm("Place")], None, r.get("note") or None)
             ids[_norm(r["name"])] = eid
             aliases_of[eid] = [r["name"]]
             done["entities"] += 1
