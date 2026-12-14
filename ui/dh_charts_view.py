@@ -12,6 +12,40 @@ from utils import i18n
 tr = i18n.tr
 
 
+@st.cache_data(show_spinner=False)
+def _cloud_png(pairs, note: str, n: int) -> bytes:
+    return figures.word_cloud(list(pairs), title="", note=note, dpi=110, limit=n)
+
+
+@st.cache_data(show_spinner=False)
+def _ticks(texts, ws, endings):
+    return dh_charts.dispersion(texts, list(ws), endings)
+
+
+@st.cache_data(show_spinner=False)
+def _rows(texts, ws, parts, endings):
+    return dh_charts.trend(texts, list(ws), parts, endings)
+
+
+@st.cache_data(show_spinner=False)
+def _style(texts, size: int, k: int):
+    return dh_charts.style_map(texts, size, k)
+
+
+def charts_tab(texts, doc_ids, note: str) -> None:
+    """One chart at a time: only the chosen chart is computed on each rerun."""
+    options = {"cloud": tr("Word cloud"), "words": tr("Words through the text"), "cooc": tr("Entities together"), "style": tr("Style map")}
+    pick = st.segmented_control(tr("Chart"), options=list(options), format_func=options.get, default="cloud", key="dh_pick")
+    if pick == "words":
+        words(texts, note)
+    elif pick == "cooc":
+        cooc(doc_ids, note)
+    elif pick == "style":
+        style(texts, note)
+    else:
+        cloud(texts, note)
+
+
 def cloud(texts, note: str) -> None:
     full = "\n\n".join(x for _, x in texts)
     c1, c2 = st.columns(2)
@@ -23,7 +57,7 @@ def cloud(texts, note: str) -> None:
         return
     title = tr("Most frequent words")
     if figures.available():
-        st.image(figures.word_cloud(pairs, title="", note=note, dpi=110, limit=n), width="stretch")
+        st.image(_cloud_png(tuple(pairs), note, n), width="stretch")
         charts.downloads(lambda fmt: figures.word_cloud(pairs, title=title, note=note, fmt=fmt, limit=n), "anvaya_word_cloud", "dh_cloud")
 
 
@@ -36,11 +70,11 @@ def words(texts, note: str) -> None:
     if not ws:
         st.caption(tr("Type one or more words to see where they stand and how their frequency changes."))
         return
-    ticks = dh_charts.dispersion(texts, ws, endings)
+    ticks = _ticks(texts, tuple(ws), endings)
     charts.show(figures.Chart("strip", ticks, x="position", y="word", order=ws, x_max=100, title=tr("Where the words stand in the text"),
                               x_title=i18n.t("ta.chart.percent"), y_title="", note=note), "dh_dispersion", file_name="anvaya_word_dispersion",
                 heading=tr("Where the words stand in the text"))
-    rows = dh_charts.trend(texts, ws, parts, endings)
+    rows = _rows(texts, tuple(ws), parts, endings)
     charts.show(figures.Chart("line", rows, x="segment", y="per_1000", colour_field="word", order=[str(i) for i in range(1, parts + 1)],
                               title=tr("How often the words occur, part by part"), x_title=tr("Part of the text"),
                               y_title=tr("Per 1,000 words"), note=note), "dh_trend", file_name="anvaya_word_trend",
@@ -62,7 +96,7 @@ def style(texts, note: str) -> None:
     c1, c2 = st.columns(2)
     size = c1.slider(tr("Words per chunk"), 300, 2000, 800, 100, key="dh_style_chunk")
     k = c2.slider(tr("Most frequent words used"), 30, 200, 100, 10, key="dh_style_k")
-    pts, (v1, v2) = dh_charts.style_map(texts, size, k)
+    pts, (v1, v2) = _style(texts, size, k)
     if not pts:
         st.caption(tr("The text is too short for this chunk size; choose smaller chunks."))
         return
