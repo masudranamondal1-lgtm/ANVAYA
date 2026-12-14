@@ -135,7 +135,38 @@ def fix_annotation(doc_id: str, mention_id: str) -> None:
 
 
 # ---------------------------------------------------------------- Documents → Corrections
+def partial_marks_panel(where: str) -> None:
+    """Find marks that stop inside a longer word (আম in আমি, আমার) and move the chosen ones to the trash."""
+    key = f"pm_{where}"
+    with st.expander(tr("Marks that stop inside a longer word"), expanded=False):
+        st.caption(tr("A name such as আম is sometimes marked inside other words (আমি, আমার). Look for them, untick any that are right, and remove the rest."))
+        if st.button(tr("Look for them"), key=f"{key}_scan"):
+            with db.get_connection() as conn:
+                st.session_state[f"{key}_rows"] = cx.partial_marks(conn)
+        rows = st.session_state.get(f"{key}_rows")
+        if rows is None:
+            return
+        if not rows:
+            st.success(tr("No such marks found."))
+            return
+        names = sorted({r["entity"] for r in rows})
+        pick = st.selectbox(tr("Entity"), [""] + names, format_func=lambda n: n or tr("All"), key=f"{key}_pick")
+        shown = [r for r in rows if not pick or r["entity"] == pick]
+        st.caption(tr("{count} marks", count=i18n.num(len(shown))))
+        frame = pd.DataFrame([{"remove": True, "id": r["mention_id"], tr("Entity"): r["entity"], tr("Marked"): r["marked"], tr("Whole word"): r["word"],
+                               tr("Document"): r["doc_id"]} for r in shown[:2000]])
+        edited = st.data_editor(frame, hide_index=True, width="stretch", disabled=[c for c in frame.columns if c != "remove"], key=f"{key}_tbl",
+                                column_config={"remove": st.column_config.CheckboxColumn(tr("Remove")), "id": None})
+        ids = [str(r["id"]) for _i, r in edited.iterrows() if r["remove"]]
+        if st.button(tr("Remove {count} marks", count=i18n.num(len(ids))), type="primary", disabled=not ids, key=f"{key}_go"):
+            with db.get_connection() as conn:
+                cx.remove_marks(conn, ids)
+            st.session_state.pop(f"{key}_rows", None)
+            st.success(tr("{count} marks moved to the trash.", count=i18n.num(len(ids))))
+
+
 def documents_tab(documents) -> None:
+    partial_marks_panel("docs")
     docs = {d["doc_id"]: d["title"] for d in documents}
     if not docs:
         return
@@ -269,11 +300,19 @@ def catalogue_editor(profile_id: int, categories, entity_ids) -> None:
         ents = {e["entity_id"]: dict(e) for e in db.get_entities(conn, profile_id)}
     ids = [i for i in entity_ids if i in ents]
     with st.expander(tr("Edit names and categories in a table ({count})", count=len(ids))):
-        frame = pd.DataFrame([{"id": i, "name": ents[i]["canonical_name"], "category": cat_label.get(ents[i]["category_id"], "")}
+        frame = pd.DataFrame([{"id": i, "name": ents[i]["canonical_name"], "category": cat_label.get(ents[i]["category_id"], ""), "trash": False}
                               for i in ids])
         edited = st.data_editor(frame, hide_index=True, width="stretch", disabled=["id"], key="cx_cat_tbl",
                                 column_config={"name": st.column_config.TextColumn(tr("Canonical name"), required=True),
-                                               "category": st.column_config.SelectboxColumn(tr("Category"), options=list(label_cat), required=True)})
+                                               "category": st.column_config.SelectboxColumn(tr("Category"), options=list(label_cat), required=True),
+                                               "trash": st.column_config.CheckboxColumn(tr("Move to trash"))})
+        doomed = [r["id"] for _i, r in edited.iterrows() if r["trash"]]
+        if doomed:
+            sure = st.checkbox(tr("Move {count} entities to the trash (they can be restored)", count=i18n.num(len(doomed))), key="cx_cat_tbl_trash_ok")
+            if st.button(tr("Move ticked entities to the trash"), disabled=not sure, key="cx_cat_tbl_trash"):
+                with db.get_connection() as conn:
+                    entity_ops.trash_entities(conn, doomed)
+                st.rerun()
         changes = [(r["id"], r["name"].strip(), label_cat.get(r["category"])) for _i, r in edited.iterrows()
                    if r["name"].strip() != ents[r["id"]]["canonical_name"] or label_cat.get(r["category"]) != ents[r["id"]]["category_id"]]
         if st.button(tr("Save {count} change(s)", count=len(changes)), type="primary", disabled=not changes, key="cx_cat_tbl_go"):

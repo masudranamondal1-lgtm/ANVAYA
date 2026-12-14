@@ -3,6 +3,9 @@
 - Bulk import: each import is recorded (in the audit log, no new table); a review panel in Entity Catalogue, Candidate Review and Documents > Bulk import shows how many marks each imported name has, flags names not found, and can mark them again.
 - Relationships: new "All relationships" tab (search, counts per type, CSV download).
 
+- Marking a name no longer matches inside other words: আম is found in আমের, আমকে but not in আমি, আমার (applies to bulk import and "same name elsewhere"). New panel "Marks that stop inside a longer word" (Entity Catalogue, Documents) lists existing wrong marks for review and moves the chosen ones to the trash.
+- Entity Catalogue table: "Move to trash" column for entities.
+
 ## Unreleased - Digital Humanities charts and page images
 - Text Analysis: four new tabs - word cloud, words through the text (where each word stands and how often it occurs, part by part), entities marked in the same paragraph (heat map) and a style map (principal components of frequent-word use). All download as PNG or JPEG.
 - Reader: "Page as PNG / JPEG" draws the current page with the marked names highlighted in their category colours.

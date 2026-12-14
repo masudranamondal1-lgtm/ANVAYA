@@ -33,6 +33,22 @@ def ensure_tables(conn) -> None:
 
 
 # ---------------------------------------------------------------- annotate once
+# What may follow a Bengali name inside the same word: case endings, the definite article, plural, and the particles ও / ই.
+_ENDINGS = frozenset("""র ের কে ে তে য় য়ে রা েরা দের দেরকে েরকে টা টি টার টির টাকে টিকে টাও টিও গুলো গুলি গুলোর গুলির গুলোকে খানা খানি ও ই ওই কেও কেই তেও তেই রও েও য়ও রই েই র্""".split())
+
+
+def name_at(text: str, s: int, e: int) -> bool:
+    """A name occurs here: it starts a word and either ends it or is followed only by a case ending.
+    So আম is found in আমকে and আমের, but not inside আমি or আমার (other words)."""
+    if s > 0 and _LETTER.match(text[s - 1]):
+        return False
+    j = e
+    while j < len(text) and _LETTER.match(text[j]):
+        j += 1
+    tail = text[e:j]
+    return tail == "" or tail in _ENDINGS
+
+
 def _bounded(text: str, s: int, e: int) -> bool:
     """A match starts a word; it may end inside one (Bengali case endings follow the name)."""
     return s == 0 or not _LETTER.match(text[s - 1])
@@ -54,7 +70,7 @@ def occurrences(conn, doc_id: str, surface: str, entity_id: str | None = None) -
         while i >= 0:
             e = i + len(surface)
             busy = any(s0 is not None and s0 < e and i < e0 for s0, e0, _x in taken.get(p["passage_id"], []))
-            if _bounded(text, i, e) and not busy:
+            if name_at(text, i, e) and not busy:
                 out.append({"passage_id": p["passage_id"], "start": i, "end": e,
                             "context": text[max(0, i - 40):i] + "【" + surface + "】" + text[e:e + 40]})
             i = text.find(surface, i + 1)
@@ -357,3 +373,35 @@ def comments(conn, doc_id: str | None = None, include_deleted: bool = False) -> 
 def delete_comment(conn, comment_id: int, restore: bool = False) -> None:
     conn.execute("UPDATE text_comments SET deleted_at=? WHERE comment_id=?", (None if restore else db.utc_now(), comment_id))
     db.log_audit(conn, "text_comments", str(comment_id), "restored" if restore else "soft_deleted")
+
+
+def partial_marks(conn, entity_id: str | None = None, limit: int = 3000) -> list[dict]:
+    """Active marks that stop inside a longer word (আম marked in আমি, আমার). For review; nothing is changed here."""
+    sql = """SELECT m.mention_id, m.doc_id, m.passage_id, m.char_start, m.char_end, m.surface_form, e.entity_id, e.canonical_name, p.plain_text
+             FROM mentions m JOIN entities e ON e.entity_id=m.entity_id AND e.deleted_at IS NULL
+             JOIN passages p ON p.passage_id=m.passage_id WHERE m.deleted_at IS NULL"""
+    args: list = []
+    if entity_id:
+        sql += " AND m.entity_id=?"
+        args.append(entity_id)
+    out = []
+    for r in conn.execute(sql, args):
+        text = r["plain_text"] or ""
+        if not name_at(text, r["char_start"], r["char_end"]):
+            s0, e0 = r["char_start"], r["char_end"]
+            a, b = s0, e0
+            while a > 0 and _LETTER.match(text[a - 1]):
+                a -= 1
+            while b < len(text) and _LETTER.match(text[b]):
+                b += 1
+            out.append({"mention_id": r["mention_id"], "entity_id": r["entity_id"], "entity": r["canonical_name"], "marked": text[s0:e0],
+                        "word": text[a:b], "doc_id": r["doc_id"]})
+            if len(out) >= limit:
+                break
+    return out
+
+
+def remove_marks(conn, mention_ids: list) -> int:
+    for m in mention_ids:
+        db.delete_mention(conn, m)
+    return len(mention_ids)

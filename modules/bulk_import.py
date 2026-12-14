@@ -147,7 +147,7 @@ class _Scan:
             while i >= 0:
                 e = i + len(surface)
                 busy = any(s0 is not None and s0 < e and i < e0 for s0, e0 in taken.get(pid, []))
-                if corrections._bounded(text, i, e) and not busy:
+                if corrections.name_at(text, i, e) and not busy:
                     out.append({"passage_id": pid, "start": i, "end": e, "context": text[max(0, i - 40):i] + "【" + surface + "】" + text[e:e + 40]})
                     if claim:
                         taken.setdefault(pid, []).append((i, e))

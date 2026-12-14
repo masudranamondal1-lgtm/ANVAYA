@@ -195,6 +195,7 @@ def render_catalogue(profile_id: int, categories, documents, profile_tab_label: 
             _bulk_actions(chosen, by_id, category_options)
     from ui import corrections_view
     corrections_view.catalogue_editor(profile_id, categories, [r["entity_id"] for r in rows])
+    corrections_view.partial_marks_panel("catalogue")
 
 
 # ------------------------------------------------------------------ profile tab

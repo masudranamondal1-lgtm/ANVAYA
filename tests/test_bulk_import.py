@@ -123,3 +123,25 @@ def test_other_column_names_numeric_confidence_and_new_categories(tmp_path):
         assert not pl["problems"] and set(pl["new_categories"]) == {"নদী-শ্রেণি", "শহর"}
         done = bi.apply(c, prof, pl, [doc])
         assert done["entities"] == 2 and done["relationships"] == 1 and done["places"] == 1 and done["categories"] == 2 and done["links"] == 2
+
+
+def test_a_name_is_not_found_inside_other_words(tmp_path):
+    from database import db
+    from modules import corrections as cx, parser
+    path = tmp_path / "m.db"
+    db.init_db(path)
+    src = "# ক\\n\\nআমি আমার আমের আমকে আম।\\n".replace("\\n", "\n")
+    with db.get_connection(path) as c:
+        doc = db.save_document(c, title="n", original_filename="n.md", source_text=src, passages=parser.parse_markdown(src), corpus_id=1)
+        prof = db.get_profiles(c)[0]["profile_id"]
+        cat = db.get_categories(c, prof)[0]["name"]
+        done = bi.apply(c, prof, bi.plan(c, prof, {"entities": [{"name": "আম", "category": cat}], "relationships": [], "places": []}, [doc]), [doc])
+        assert done["links"] == 3                                    # আমের, আমকে, আম - not আমি, আমার
+        assert cx.partial_marks(c) == []
+        eid = db.get_entities(c, prof)[0]["entity_id"]
+        p0 = db.get_passages(c, doc)[-1]["passage_id"]
+        db.save_mention(c, entity_id=eid, doc_id=doc, passage_id=p0, surface_form="আম", char_start=0, char_end=2)     # a wrong mark, as before
+        bad = cx.partial_marks(c)
+        assert len(bad) == 1 and bad[0]["word"] == "আমি"
+        cx.remove_marks(c, [bad[0]["mention_id"]])
+        assert cx.partial_marks(c) == []
