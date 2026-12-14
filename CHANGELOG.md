@@ -6,6 +6,8 @@
 - Marking a name no longer matches inside other words: আম is found in আমের, আমকে but not in আমি, আমার (applies to bulk import and "same name elsewhere"). New panel "Marks that stop inside a longer word" (Entity Catalogue, Documents) lists existing wrong marks for review and moves the chosen ones to the trash.
 - Entity Catalogue table: "Move to trash" column for entities.
 
+- Spatial Analysis: "Places not on the map, and why" (trash, category, no marks in the chosen documents) with a button to show or restore them; "Show only these places" selector above the map.
+
 ## Unreleased - Digital Humanities charts and page images
 - Text Analysis: four new tabs - word cloud, words through the text (where each word stands and how often it occurs, part by part), entities marked in the same paragraph (heat map) and a style map (principal components of frequent-word use). All download as PNG or JPEG.
 - Reader: "Page as PNG / JPEG" draws the current page with the marked names highlighted in their category colours.

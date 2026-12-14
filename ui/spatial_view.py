@@ -14,6 +14,8 @@ from modules import figures
 from ui import charts, components, deepmap_view, gazetteer_view, layers_view, layout_view, locations_view, sql_view, tokens
 from utils import i18n
 
+tr = i18n.tr
+
 
 COUNTRIES = ["in", "bd", "np", "bt", "mm", "pk", "lk", "gb", "us"]
 COUNTRY_LABELS = {"in": "India", "bd": "Bangladesh", "np": "Nepal", "bt": "Bhutan", "mm": "Myanmar", "pk": "Pakistan", "lk": "Sri Lanka",
@@ -25,7 +27,7 @@ def _rgb(hex_colour: str, alpha: int = 255) -> list[int]:
     return [int(h[i:i + 2], 16) for i in (0, 2, 4)] + [alpha]
 
 
-def place_rows(conn, profile_id: int, doc_ids: list[str]) -> list[dict]:
+def place_rows(conn, profile_id: int, doc_ids: list[str], include_ids=()) -> list[dict]:
     ph = ", ".join("?" for _ in doc_ids) or "''"
     rows = conn.execute(f"""
         SELECT e.entity_id, e.canonical_name, e.latitude, e.longitude, e.geometry_type, e.geometry_json, e.coordinate_source,
@@ -39,7 +41,7 @@ def place_rows(conn, profile_id: int, doc_ids: list[str]) -> list[dict]:
     out = []
     for r in rows:
         r = dict(r)
-        if not spatial.is_place(r["category_name"]) or not r["mentions"]:
+        if (not spatial.is_place(r["category_name"]) or not r["mentions"]) and r["entity_id"] not in include_ids:
             continue
         r["kind"] = spatial.effective_kind(r, chosen)
         r["has_point"] = r["latitude"] is not None
@@ -50,6 +52,67 @@ def place_rows(conn, profile_id: int, doc_ids: list[str]) -> list[dict]:
     for r in out:
         r["extra"] = extra.get(r["entity_id"], [])
     return out
+
+
+def hidden_places(conn, profile_id: int, doc_ids: list[str], shown: set[str], query: str = "") -> list[dict]:
+    """Places and rivers with a location (or a place category) that are NOT on the map, each with the reason."""
+    ph = ", ".join("?" for _ in doc_ids) or "''"
+    q = (query or "").strip().casefold()
+    out = []
+    for r in conn.execute(f"""
+        SELECT e.entity_id, e.canonical_name, e.latitude, e.geometry_json, e.deleted_at, c.name AS category_name,
+               (SELECT COUNT(*) FROM mentions m WHERE m.entity_id=e.entity_id AND m.deleted_at IS NULL AND m.doc_id IN ({ph})) AS here,
+               (SELECT COUNT(*) FROM mentions m WHERE m.entity_id=e.entity_id AND m.deleted_at IS NULL) AS everywhere
+        FROM entities e JOIN entity_categories c ON c.category_id=e.category_id WHERE e.profile_id=? ORDER BY e.canonical_name""", doc_ids + [profile_id]):
+        r = dict(r)
+        if r["entity_id"] in shown:
+            continue
+        located = r["latitude"] is not None or bool(r["geometry_json"])
+        placey = spatial.is_place(r["category_name"])
+        if not (located or placey) or (q and q not in r["canonical_name"].casefold()):
+            continue
+        if r["deleted_at"]:
+            why = "trash"
+        elif not placey:
+            why = "category"
+        elif not r["here"]:
+            why = "marks_elsewhere" if r["everywhere"] else "no_marks"
+        else:
+            continue
+        r["why"] = why
+        r["located"] = located
+        out.append(r)
+    return out[:300]
+
+
+def hidden_panel(profile_id: int, doc_ids: list[str], shown: set[str]) -> None:
+    """Says why a place is missing from the map and lets you bring it back."""
+    reasons = {"trash": tr("In the trash"), "category": tr("Its category is not a place or river category"),
+               "marks_elsewhere": tr("Not marked in the chosen documents (it is marked in other documents)"),
+               "no_marks": tr("Not marked in any document")}
+    with st.expander(tr("Places not on the map, and why"), expanded=False):
+        q = st.text_input(tr("Find a name"), key="sp_hid_q")
+        with db.get_connection() as conn:
+            rows = hidden_places(conn, profile_id, doc_ids, shown, q)
+        if not rows:
+            st.caption(tr("Nothing is hidden."))
+            return
+        frame = pd.DataFrame([{"pick": False, "id": r["entity_id"], tr("Name"): r["canonical_name"], tr("Category"): r["category_name"],
+                               tr("Has a location"): "yes" if r["located"] else "", tr("Why not shown"): reasons[r["why"]]} for r in rows])
+        edited = st.data_editor(frame, hide_index=True, width="stretch", key="sp_hid_tbl", disabled=[c for c in frame.columns if c != "pick"],
+                                column_config={"pick": st.column_config.CheckboxColumn(tr("Choose")), "id": None})
+        chosen = [r["id"] for _i, r in edited.iterrows() if r["pick"]]
+        c1, c2 = st.columns(2)
+        if c1.button(tr("Show the chosen places on the map (trashed ones are restored)"), disabled=not chosen, key="sp_hid_show"):
+            keep = set(st.session_state.get("sp_include", [])) | set(chosen)
+            st.session_state["sp_include"] = sorted(keep)
+            with db.get_connection() as conn:
+                for eid in chosen:
+                    db.restore_entity(conn, eid)                 # a trashed place comes back from the trash
+            st.rerun()
+        if st.session_state.get("sp_include") and c2.button(tr("Forget my additions"), key="sp_hid_clear"):
+            st.session_state.pop("sp_include")
+            st.rerun()
 
 
 def _fetch(rows, sources, countries):
@@ -73,7 +136,8 @@ def render(scoped_docs: list, profile_id: int) -> None:
     theme_name = st.session_state.get("theme_mode")
     doc_ids = [d["doc_id"] for d in scoped_docs]
     with db.get_connection() as conn:
-        rows = place_rows(conn, profile_id, doc_ids)
+        rows = place_rows(conn, profile_id, doc_ids, set(st.session_state.get("sp_include", [])))
+    hidden_panel(profile_id, doc_ids, {r["entity_id"] for r in rows})
     if st.session_state.get("spatial_flash"):
         st.success(st.session_state.pop("spatial_flash"))
     if not rows:
@@ -89,7 +153,9 @@ def render(scoped_docs: list, profile_id: int) -> None:
         [t("spatial.tab.map"), t("spatial.tab.places"), review_label, t("spatial.tab.layers"), t("spatial.tab.gazetteers"),
          i18n.tr("Print layout"), i18n.tr("Spatial SQL")], key="sp_tabs", on_change="rerun")
     with map_tab:
-        built = deepmap_view.render_map(rows, scoped_docs, theme_name)
+        names = {r["entity_id"]: f"{r['canonical_name']} ({i18n.category(r['category_name'])})" for r in rows}
+        pick = st.multiselect(tr("Show only these places (leave empty to show all)"), list(names), format_func=names.get, key="sp_only")
+        built = deepmap_view.render_map([r for r in rows if r["entity_id"] in pick] if pick else rows, scoped_docs, theme_name)
         shown = built["rows"]
         ranked = sorted(shown, key=lambda r: -r["mentions"])[:25]
         if ranked:
