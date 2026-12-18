@@ -152,5 +152,5 @@ recorded responses (no test uses the network). See [docs/REGRESSION_REPORT.md](d
 
 - [User guide](docs/USER_GUIDE.md) — how to do things, page by page.
 - [Privacy and network](docs/PRIVACY_AND_NETWORK.md) — every request ANVAYA can make, and when.
-- [Regression report](docs/REGRESSION_REPORT.md) — what was checked for 1.0.0, and what could not be.
+- [Regression report](docs/REGRESSION_REPORT.md) — what was checked for 1.2.0, and what could not be.
 - [Changelog](CHANGELOG.md).
