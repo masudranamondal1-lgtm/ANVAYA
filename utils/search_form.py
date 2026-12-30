@@ -82,3 +82,15 @@ def find_all(text: str, needle: str, *, ignore_case: bool = False) -> list[tuple
         i = form.find(want, j)
     return out
 
+
+
+def context(text: str, start: int, end: int, width: int) -> tuple[str, str]:
+    """The words before and after a place, cut between words so that no Bengali letter is split."""
+    a, b = max(0, start - width), min(len(text), end + width)
+    if a > 0:
+        cut = next((i for i in range(a, start) if text[i].isspace()), None)
+        a = cut + 1 if cut is not None else start
+    if b < len(text):
+        cut = next((i for i in range(b, end, -1) if text[i].isspace()), None)
+        b = cut if cut is not None else end
+    return ("…" if a > 0 else "") + text[a:start], text[end:b] + ("…" if b < len(text) else "")

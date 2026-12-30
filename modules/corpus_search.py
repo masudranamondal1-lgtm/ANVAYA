@@ -50,10 +50,10 @@ def search(conn, query: str, *, mode: str = "start", doc_ids: list[str] | None =
             out["total"] += 1
             found += 1
             if n >= offset and (limit is None or n < offset + limit):
+                left, right = search_form.context(text, s, e, width)
                 out["hits"].append({"doc_id": p["doc_id"], "title": p["title"], "author": p["author"] or "", "passage_id": p["passage_id"],
                                     "sequence": p["sequence"], "heading": p["heading_path"], "start": s, "end": e,
-                                    "left": ("…" if s > width else "") + text[max(0, s - width):s].replace("\n", " "), "match": text[s:e],
-                                    "right": text[e:e + width].replace("\n", " ") + ("…" if e + width < len(text) else "")})
+                                    "left": left.replace("\n", " "), "match": text[s:e], "right": right.replace("\n", " ")})
         if found:
             out["passages"] += 1
             per_doc.setdefault(p["doc_id"], [p["doc_id"], p["title"], 0])[2] += found

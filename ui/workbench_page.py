@@ -11,6 +11,7 @@ import streamlit as st
 from database import db
 from modules import analysis as an, claims as cl, figures, methods as mt, versions
 from utils import i18n
+from utils.search_form import context, find_all
 
 tr = i18n.tr
 LEVEL_LABELS = {"word": "Word", "phrase": "Phrase", "clause": "Clause", "sentence": "Sentence", "line": "Line of verse", "paragraph": "Paragraph", "section": "Section", "text": "Whole text"}
@@ -70,8 +71,10 @@ def _quote(f: dict, width: int = 60) -> str:
     text, s, e = f.get("plain_text") or "", f.get("char_start"), f.get("char_end")
     if s is None:
         return html.escape(text[:220] + ("…" if len(text) > 220 else "")) or html.escape(f.get("title") or "")
-    return (("…" if s > width else "") + html.escape(text[max(0, s - width):s]) + f"<mark>{html.escape(text[s:e])}</mark>"
-            + html.escape(text[e:e + width]) + ("…" if e + width < len(text) else ""))
+    if s == e:
+        return html.escape(text)
+    left, right = context(text, s, e, width)
+    return html.escape(left) + f"<mark>{html.escape(text[s:e])}</mark>" + html.escape(right)
 
 
 def _show(f: dict) -> None:
@@ -169,7 +172,6 @@ def _mark_tab(ms, docs) -> None:
         if level in an.SPAN_LEVELS:
             if level == "phrase":
                 typed = st.text_input(tr("Words of the phrase, copied from the passage"), key=f"wb_phrase_{pid}")
-                from utils.search_form import find_all
                 spans = find_all(text, typed.strip()) if typed.strip() else []
                 if typed.strip() and not spans:
                     st.warning(tr("These words do not stand in the passage."))
@@ -179,7 +181,7 @@ def _mark_tab(ms, docs) -> None:
             if spans:
                 n = st.selectbox(tr(LEVEL_LABELS[level]), range(len(spans)), format_func=lambda i: f"{i + 1} · {text[slice(*spans[i])][:110]}", key=f"wb_span_{pid}_{level}_{len(spans)}")
                 start, end = spans[n]
-        _show({"plain_text": text, "char_start": start, "char_end": end} if start is not None else {"plain_text": text, "char_start": 0, "char_end": 0})
+        st.markdown(f"<div class='anv-example' lang='bn'>{_quote({'plain_text': text, 'char_start': start or 0, 'char_end': end or 0}, len(text))}</div>", unsafe_allow_html=True)
         if level in an.SPAN_LEVELS and start is None:
             st.caption(tr("You can also select words in the Reader and choose Analyse."))
             _marks_here(ms, pid, "wb")
