@@ -1,4 +1,4 @@
-# ANVAYA data model (schema version 8)
+# ANVAYA data model (schema version 9)
 
 The database is one SQLite file, `textencode.db`. `PRAGMA user_version` holds the schema version. When the app starts on an
 older database it first makes a verified backup (`textencode.backup-v{old}-{time}.db`) and then adds the missing tables and
@@ -76,6 +76,23 @@ Notes and testimonies are features of the notes layer; their kind, text, source 
 
 The primary shape is mirrored into the entity's own location columns (above), so maps and exports read one place. A rejected
 candidate is not offered again for the same place.
+
+## Analysis and argument (added in schema 9)
+
+| Table | Holds | Key columns |
+|---|---|---|
+| `analysis_units` | A stretch of text at one level. Paragraphs and sections stand for a whole passage; a text has no passage | `unit_id`, `doc_id`, `passage_id`, `level`, `char_start`, `char_end`, `surface_form`, `context_before`, `context_after` |
+| `analysis_features` | What is said about a unit. Who produced it and what you decided are separate | `unit_id`, `method_id`, `method_version`, `category`, `value`, `produced_by` (you, rule, count, model), `tool`, `reason`, `decision`, `decided_at` |
+| `analysis_methods` | The exact method each mark was made with | `method_id`, `version`, `content_hash`, `method_json` |
+| `analysis_links` | Typed links between units (no screen yet) | `source_unit_id`, `target_unit_id`, `relation` |
+| `analysis_patterns`, `analysis_samples` | Kept counts; random samples with their seed | `spec_json`, `result_count`; `seed`, `population`, `items_json` |
+| `claims`, `claim_evidence`, `claim_links` | Claims, their evidence for and against, and how they rest on each other | `kind`, `voice`, `against_if`, `decision`; `stance`, `unit_id` or `pattern_id`, `count_then`; `relation` |
+
+Schema 9 also adds indexes, allows two taxonomy profiles to use the same category name in databases that began before profiles
+existed, rebuilds the search index in one form for all spellings of the same letters, and restores `passages.char_start` and
+`char_end`, which text corrections used to move although they point into the unchanged `source_text`.
+
+New mentions and relationships have 16-character IDs. Older 8-character IDs stay as they are.
 
 ## Audit
 

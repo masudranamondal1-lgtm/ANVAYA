@@ -136,7 +136,9 @@ def _marks_here(ms, pid, key) -> None:
 def mark_selection(doc_id: str, pid: str, start: int, end: int) -> None:
     """The Reader's dialog: analyse exactly the words selected there."""
     ms = _methods()
-    level = st.radio(tr("The selection is a"), list(an.SPAN_LEVELS), index=1, horizontal=True, format_func=lambda k: tr(LEVEL_LABELS[k]), key="ra_level")
+    with db.get_connection() as conn:
+        one_word = (start, end) in an.spans(conn, pid, "word")
+    level = st.radio(tr("The selection is a"), list(an.SPAN_LEVELS), index=0 if one_word else 1, horizontal=True, format_func=lambda k: tr(LEVEL_LABELS[k]), key="ra_level")
     _mark_form(ms, doc_id, level, pid, start, end, "ra")
     with st.expander(tr("Use as evidence for a claim")):
         _evidence_form(doc_id, level, pid, start, end, "ra")

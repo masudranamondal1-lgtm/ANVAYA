@@ -58,6 +58,19 @@ def generate_json_export(conn) -> str:
             "passage_offset_space": "documents.source_text",
         }
     }
+    live = "SELECT unit_id FROM analysis_units WHERE deleted_at IS NULL AND doc_id IN (SELECT doc_id FROM documents WHERE deleted_at IS NULL)"
+    if _has_table(conn, "analysis_units"):
+        tables |= {
+            "analysis_methods": "SELECT * FROM analysis_methods",
+            "analysis_units": f"SELECT * FROM analysis_units WHERE unit_id IN ({live})",
+            "analysis_features": f"SELECT * FROM analysis_features WHERE deleted_at IS NULL AND unit_id IN ({live})",
+            "analysis_links": f"SELECT * FROM analysis_links WHERE deleted_at IS NULL AND source_unit_id IN ({live}) AND target_unit_id IN ({live})",
+            "analysis_patterns": "SELECT * FROM analysis_patterns WHERE deleted_at IS NULL",
+            "analysis_samples": "SELECT * FROM analysis_samples WHERE deleted_at IS NULL",
+            "claims": "SELECT * FROM claims WHERE deleted_at IS NULL",
+            "claim_evidence": "SELECT * FROM claim_evidence WHERE deleted_at IS NULL AND claim_id IN (SELECT claim_id FROM claims WHERE deleted_at IS NULL)",
+            "claim_links": "SELECT * FROM claim_links WHERE source_claim_id IN (SELECT claim_id FROM claims WHERE deleted_at IS NULL) AND target_claim_id IN (SELECT claim_id FROM claims WHERE deleted_at IS NULL)",
+        }
     for name, query in tables.items():
         data[name] = [dict(row) for row in conn.execute(query).fetchall()]
 

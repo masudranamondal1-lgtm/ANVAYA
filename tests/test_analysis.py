@@ -272,3 +272,12 @@ def test_two_editions_and_a_translation(w):
     e = db.save_document(c, title="en", original_filename="e.md", source_text=en, passages=parser.parse_markdown(en), corpus_id=1)
     rows = versions.align_translation(c, doc, e)
     assert len(rows) == 5 and rows[1]["sentences"] == (3, 2) and rows[3]["b"]["plain_text"] == "Partition"
+
+
+def test_the_json_export_holds_the_analysis(w):
+    from modules import exporter
+    c, doc, ps, ms = w
+    an.add_feature(c, an.get_unit(c, doc_id=doc, level="paragraph", passage_id=ps[1]), ms["plot"], "pace", "scene")
+    cl.save(c, statement="x")
+    data = json.loads(exporter.generate_json_export(c))
+    assert len(data["analysis_units"]) == len(data["analysis_features"]) == len(data["claims"]) == 1 and data["analysis_methods"][0]["method_id"] == "plot"

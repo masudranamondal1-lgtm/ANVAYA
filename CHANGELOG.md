@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.5.0] - 2026-12-30
+
+This version contains the planned releases 1.3, 1.4 (without OCR) and 1.5.
+
+### Added
+- **Word and PDF import** with a preview, and warnings for pages without text, old non-Unicode fonts and broken Bengali.
+- **Corpus Search**, with a way from each result to its passage.
+- **Analysis Workbench**: eight levels, fifteen methods as editable files, rule suggestions, patterns, samples, comparison of versions.
+- **Claims and Arguments**: evidence for and against, argument map, project check.
+- Line breaks in verse are kept on import. Automatic tests on Windows and Linux (GitHub Actions).
+
+### Fixed
+- Numbered IDs failed after DOC-999; 8-character random IDs could repeat in large projects. Existing IDs are kept.
+- Search, corrections, bulk import and "same name elsewhere" treat both encodings of য় ড় ঢ় ো ৌ ৎ as the same.
+- Deleting a marked word left an empty mark; the mark now goes to the trash and comes back with undo.
+- Corrections no longer move offsets into the imported source, and update the content hash.
+- Merging entities moves their locations, map features and place data. Two different identifiers from one authority are reported.
+  Undoing a merge keeps names added since.
+- A relationship from an entity to itself is refused everywhere. Permanent deletion of an entity makes a backup first.
+- TEI: headings open divisions, and the export validates against the TEI P5 schema. Gephi files keep undirected relationships undirected.
+- Rasters with many bands are no longer turned round. Archives that unpack too large are refused. Labels are escaped.
+
+### Changed
+- Schema 9 (a backup is made before the upgrade). `pypdf` is replaced by `pypdfium2`, which reads Bengali far better.
+
 - Bulk import: each import is recorded (in the audit log, no new table); a review panel in Entity Catalogue, Candidate Review and Documents > Bulk import shows how many marks each imported name has, flags names not found, and can mark them again.
 - Relationships: new "All relationships" tab (search, counts per type, CSV download).
 

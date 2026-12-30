@@ -8,7 +8,7 @@ ANVAYA is a local-first, Bengali-first Digital Humanities workstation for readin
 people, places, rivers, plants, institutions, practices — into research data you can check, map, connect and publish.
 It runs on your own computer (Python, Streamlit, SQLite). Your texts and annotations never leave it.
 
-Version 1.2.0 · designed and built by Masud Shaon · formerly *TextEncode*
+Version 1.5.0 · designed and built by Masud Shaon · formerly *TextEncode*
 
 ---
 
@@ -34,6 +34,16 @@ Version 1.2.0 · designed and built by Masud Shaon · formerly *TextEncode*
 | Annotation | Candidate Review, Manual Annotation, Entity Catalogue, Relationships | Review recognised words in one table (accept, reject, edit, correct the category, link to Wikidata) or word by word; annotate by hand; merge spelling variants; describe entities; record typed relationships with evidence and an assessment. |
 | Analysis | Text Analysis, Network Analysis, Spatial Analysis | Word and n-gram frequencies, concordance, where entities and categories occur through a text; networks of entities mentioned together or of recorded relationships; the deep map. |
 | Configuration | Taxonomy, Lexicon, Trash and Recovery, Export, Settings, Help | Categories, relationship types and metadata; word lists for recognition; restore or delete; exports with checks; language, theme, reading settings, WHG token. |
+
+### Analysis at every level
+
+- **Corpus Search** finds a word or phrase in all your texts, whichever way য়, ড় or ো was typed, and opens its passage.
+- **Analysis Workbench** marks words, phrases, clauses, sentences, lines, paragraphs, sections and whole texts under fifteen
+  methods: language, grammar, verb and agency, stylistics, plot, narrative voice, structure, logic, claims in the text,
+  rhetoric, theme and motif, time and place, quotation and allusion, editions and translations, prosody. Rules suggest; you decide.
+  Marks can be counted, compared across texts and sampled, and you can write your own methods.
+- **Claims and Arguments** joins claims, hypotheses, proposals and theses to passages and counts, for and against, and tests
+  every quotation and count again.
 
 ### The deep map (Spatial Analysis)
 
@@ -96,7 +106,7 @@ repository, back up the database, apply the change on a new branch, install miss
 
 ### Requirements
 
-Streamlit 1.50+ (tested with 1.67), pandas, lxml, networkx, markdown-it-py, python-docx, pypdf, regex, streamlit-agraph,
+Streamlit 1.50+ (tested with 1.67), pandas, lxml, networkx, markdown-it-py, python-docx, pypdfium2, regex, streamlit-agraph,
 requests, matplotlib 3.11+ (images; Bengali shaping), pyshp (Shapefiles), tifffile, imagecodecs and pyproj (rasters and
 coordinate systems). Development: pytest.
 
@@ -104,9 +114,10 @@ coordinate systems). Development: pytest.
 
 | Where | What |
 |---|---|
-| `textencode.db` | The SQLite database (schema version 8) |
+| `textencode.db` | The SQLite database (schema version 9) |
 | `anvaya_settings.json` | Language, theme, reading settings, WHG token (plain text) |
 | `anvaya_wikidata_cache.json`, `anvaya_spatial_kinds.json` | Look-up cache; your choice of point, line or area per place |
+| `anvaya_methods/` | Methods of analysis you add yourself (JSON) |
 | `anvaya_media/` | Images attached to notes; raster files and their resampled grids (`rasters/`) |
 | `textencode.backup-*.db` | Backups made before upgrades and permanent deletions |
 
@@ -120,6 +131,7 @@ All of these sit beside the database and are ignored by git.
 | `ui/` | Pages and components (`reader_*`, `review_queue`, `entity_catalogue`, `spatial_view`, `deepmap_view`, `layers_view`, `gazetteer_view`, `network_view`, `export_page`, `charts`, `theme`, `tokens`, …) |
 | `modules/` | Text, recognition and research logic (`parser`, `processor`, `bengali_nlp/`, `network`, `spatial`, `deepmap`, `layers`, `geo_import`, `gazetteers`, `figures`, `exporter`, `export_checks`, …) |
 | `database/` | Schema, migrations, entity operations, taxonomy packs, repair |
+| `methods/` | The fifteen built-in methods of analysis (JSON) |
 | `locales/` | `en.json`, `bn.json` (keyed text), `phrases.bn.json` (phrasebook), `terminology.json` (glossary) |
 | `static/` | Fonts (SIL OFL) and brand files |
 | `tools/` | `make_chart_font.py` |
@@ -132,7 +144,7 @@ All of these sit beside the database and are ignored by git.
 .venv-1\Scripts\python.exe -m pytest -q
 ```
 
-The suite (about 500 tests) covers parsing, Bengali processing, recognition, the database and its migrations, every page in
+The suite (about 650 tests) covers parsing, Bengali processing, recognition, the database and its migrations, every page in
 English and Bengali (Streamlit AppTest), exports, images, the map and layers, file import, and the online sources with
 recorded responses (no test uses the network). See [docs/REGRESSION_REPORT.md](docs/REGRESSION_REPORT.md).
 

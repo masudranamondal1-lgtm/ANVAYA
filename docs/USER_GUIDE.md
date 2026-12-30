@@ -94,6 +94,27 @@ the links.
 
 Every chart, the map and the network have **PNG** and **JPEG** buttons for a print-ready image.
 
+### Search all texts
+
+**Corpus Search** finds a word at the beginning of a word (ইছামতী also finds ইছামতীর), as a whole word, or anywhere. **Open** takes
+you to the passage in the Reader.
+
+### Mark and count at every level
+
+1. In the Reader, select words and choose **Annotate → Analyse**; or open **Analysis Workbench → Mark** and choose a level.
+2. **Suggestions** runs a method's rules. Press **Right** or **Wrong** for each. The rules read verb endings and joining words and
+   make mistakes; *How often the rules were right* shows how many, from what you have checked.
+3. **Patterns** counts marks and compares texts, authors, corpora or sections by rate. Give a pattern a name to use it as evidence.
+4. **Sample** draws a random set of sentences or paragraphs from a corpus too large to mark whole, and gives a range for the result.
+5. **Compare versions** sets two editions side by side word by word, or a text and its translation passage by passage.
+6. **Methods** shows each method. Download one, change it, and add it as your own.
+
+### Claims and arguments
+
+Write a claim, say whose it is and what would count against it, and add passages or patterns for and against. Join claims with
+*supports*, *objects to*, *depends on* or *replies to*. **Argument map** shows everything under a thesis; **Check project** tests every
+quotation and count again.
+
 ## 6. Export
 
 **Export** → choose what to export and see the checks first.
