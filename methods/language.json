@@ -1,0 +1,133 @@
+{
+ "format": "anvaya-method",
+ "id": "language",
+ "version": "1.0",
+ "name": {
+  "en": "Language",
+  "bn": "ভাষা"
+ },
+ "description": {
+  "en": "Register, borrowed words and dialect.",
+  "bn": "রীতি, আগত শব্দ ও উপভাষা।"
+ },
+ "categories": [
+  {
+   "key": "register",
+   "name": {
+    "en": "Register",
+    "bn": "ভাষারীতি"
+   },
+   "levels": [
+    "sentence",
+    "paragraph",
+    "section",
+    "text"
+   ],
+   "guide": {
+    "en": "Is the passage in sadhu or chalit? Verb and pronoun forms decide.",
+    "bn": "অংশটি সাধু না চলিত? ক্রিয়া ও সর্বনামের রূপ দেখে ঠিক করুন।"
+   },
+   "values": [
+    {
+     "key": "sadhu",
+     "name": {
+      "en": "Sadhu",
+      "bn": "সাধু"
+     }
+    },
+    {
+     "key": "chalit",
+     "name": {
+      "en": "Chalit",
+      "bn": "চলিত"
+     }
+    },
+    {
+     "key": "mixed",
+     "name": {
+      "en": "Mixed",
+      "bn": "মিশ্র"
+     }
+    }
+   ],
+   "suggest": "register"
+  },
+  {
+   "key": "origin",
+   "name": {
+    "en": "Origin of the word",
+    "bn": "শব্দের উৎস"
+   },
+   "levels": [
+    "word",
+    "phrase"
+   ],
+   "guide": {
+    "en": "Where a word comes from, when that matters to your question.",
+    "bn": "শব্দটি কোথা থেকে এসেছে, যদি প্রশ্নের জন্য তা জরুরি হয়।"
+   },
+   "values": [
+    {
+     "key": "tatsama",
+     "name": {
+      "en": "Tatsama",
+      "bn": "তৎসম"
+     }
+    },
+    {
+     "key": "tadbhava",
+     "name": {
+      "en": "Tadbhava",
+      "bn": "তদ্ভব"
+     }
+    },
+    {
+     "key": "deshi",
+     "name": {
+      "en": "Deshi",
+      "bn": "দেশি"
+     }
+    },
+    {
+     "key": "perso_arabic",
+     "name": {
+      "en": "Perso-Arabic",
+      "bn": "আরবি-ফারসি"
+     }
+    },
+    {
+     "key": "english",
+     "name": {
+      "en": "English",
+      "bn": "ইংরেজি"
+     }
+    },
+    {
+     "key": "other",
+     "name": {
+      "en": "Other",
+      "bn": "অন্যান্য"
+     }
+    }
+   ]
+  },
+  {
+   "key": "dialect",
+   "name": {
+    "en": "Dialect",
+    "bn": "উপভাষা"
+   },
+   "levels": [
+    "word",
+    "phrase",
+    "sentence"
+   ],
+   "guide": {
+    "en": "Name the dialect or region.",
+    "bn": "উপভাষা বা অঞ্চলের নাম লিখুন।"
+   },
+   "free": true
+  }
+ ],
+ "links": []
+}

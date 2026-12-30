@@ -1,0 +1,321 @@
+{
+ "format": "anvaya-method",
+ "id": "verb",
+ "version": "1.0",
+ "name": {
+  "en": "Verb and agency",
+  "bn": "ক্রিয়া ও কর্তৃত্ব"
+ },
+ "description": {
+  "en": "Forms of the verb, and who is made to act or is only acted upon.",
+  "bn": "ক্রিয়ার রূপ, এবং কে কাজ করে আর কার উপর কাজ হয়।"
+ },
+ "categories": [
+  {
+   "key": "tense",
+   "name": {
+    "en": "Tense and aspect",
+    "bn": "কাল ও প্রকার"
+   },
+   "levels": [
+    "word",
+    "phrase",
+    "clause"
+   ],
+   "guide": {
+    "en": "The form of the finite verb. Check it against its use: a present form can tell the past.",
+    "bn": "সমাপিকা ক্রিয়ার রূপ। ব্যবহারের সঙ্গে মিলিয়ে নিন: বর্তমানের রূপ অতীতও বোঝাতে পারে।"
+   },
+   "values": [
+    {
+     "key": "present_simple",
+     "name": {
+      "en": "Present simple",
+      "bn": "সাধারণ বর্তমান"
+     }
+    },
+    {
+     "key": "present_continuous",
+     "name": {
+      "en": "Present continuous",
+      "bn": "ঘটমান বর্তমান"
+     }
+    },
+    {
+     "key": "present_perfect",
+     "name": {
+      "en": "Present perfect",
+      "bn": "পুরাঘটিত বর্তমান"
+     }
+    },
+    {
+     "key": "past_simple",
+     "name": {
+      "en": "Past simple",
+      "bn": "সাধারণ অতীত"
+     }
+    },
+    {
+     "key": "past_continuous",
+     "name": {
+      "en": "Past continuous",
+      "bn": "ঘটমান অতীত"
+     }
+    },
+    {
+     "key": "past_perfect",
+     "name": {
+      "en": "Past perfect",
+      "bn": "পুরাঘটিত অতীত"
+     }
+    },
+    {
+     "key": "past_habitual",
+     "name": {
+      "en": "Past habitual",
+      "bn": "নিত্যবৃত্ত অতীত"
+     }
+    },
+    {
+     "key": "future",
+     "name": {
+      "en": "Future",
+      "bn": "ভবিষ্যৎ"
+     }
+    },
+    {
+     "key": "imperative",
+     "name": {
+      "en": "Imperative",
+      "bn": "অনুজ্ঞা"
+     }
+    }
+   ],
+   "suggest": "verb_forms"
+  },
+  {
+   "key": "non_finite",
+   "name": {
+    "en": "Non-finite form",
+    "bn": "অসমাপিকা রূপ"
+   },
+   "levels": [
+    "word",
+    "phrase",
+    "clause"
+   ],
+   "guide": {
+    "en": "A verb that does not finish the sentence.",
+    "bn": "যে ক্রিয়া বাক্য শেষ করে না।"
+   },
+   "values": [
+    {
+     "key": "perfective",
+     "name": {
+      "en": "Having done (করে, করিয়া)",
+      "bn": "করে, করিয়া"
+     }
+    },
+    {
+     "key": "conditional",
+     "name": {
+      "en": "If done (করলে)",
+      "bn": "করলে"
+     }
+    },
+    {
+     "key": "infinitive",
+     "name": {
+      "en": "To do (করতে)",
+      "bn": "করতে"
+     }
+    },
+    {
+     "key": "verbal_noun",
+     "name": {
+      "en": "Verbal noun (করা)",
+      "bn": "ক্রিয়াবাচক বিশেষ্য"
+     }
+    }
+   ],
+   "suggest": "verb_forms"
+  },
+  {
+   "key": "honorific",
+   "name": {
+    "en": "Honorific",
+    "bn": "সম্মান"
+   },
+   "levels": [
+    "word",
+    "clause"
+   ],
+   "guide": {
+    "en": "What the verb form says about respect.",
+    "bn": "ক্রিয়ার রূপে কতটা সম্মান প্রকাশ পায়।"
+   },
+   "values": [
+    {
+     "key": "honoured",
+     "name": {
+      "en": "Honoured (করেন)",
+      "bn": "সম্ভ্রমার্থক"
+     }
+    },
+    {
+     "key": "familiar",
+     "name": {
+      "en": "Familiar (করো)",
+      "bn": "পরিচিতার্থক"
+     }
+    },
+    {
+     "key": "intimate",
+     "name": {
+      "en": "Intimate (করিস)",
+      "bn": "তুচ্ছার্থক"
+     }
+    }
+   ],
+   "suggest": "verb_forms"
+  },
+  {
+   "key": "compound_verb",
+   "name": {
+    "en": "Compound verb",
+    "bn": "যৌগিক ক্রিয়া"
+   },
+   "levels": [
+    "phrase"
+   ],
+   "guide": {
+    "en": "Two verbs acting as one, as in করে ফেলল.",
+    "bn": "দুটি ক্রিয়া এক হয়ে কাজ করে, যেমন করে ফেলল।"
+   },
+   "values": [
+    {
+     "key": "compound",
+     "name": {
+      "en": "Compound",
+      "bn": "যৌগিক"
+     }
+    }
+   ],
+   "suggest": "compound_verbs"
+  },
+  {
+   "key": "voice",
+   "name": {
+    "en": "Voice",
+    "bn": "বাচ্য"
+   },
+   "levels": [
+    "clause",
+    "sentence"
+   ],
+   "guide": {
+    "en": "Who or what the verb is about. Impersonal sentences (করা হয়) often hide who acts.",
+    "bn": "ক্রিয়াটি কাকে নিয়ে। করা হয় ধরনের বাক্যে কর্তা প্রায়ই আড়ালে থাকে।"
+   },
+   "values": [
+    {
+     "key": "active",
+     "name": {
+      "en": "Active",
+      "bn": "কর্তৃবাচ্য"
+     }
+    },
+    {
+     "key": "passive",
+     "name": {
+      "en": "Passive or impersonal",
+      "bn": "কর্মবাচ্য বা ভাববাচ্য"
+     }
+    },
+    {
+     "key": "causative",
+     "name": {
+      "en": "Causative",
+      "bn": "প্রযোজক"
+     }
+    }
+   ],
+   "suggest": "passive"
+  },
+  {
+   "key": "role",
+   "name": {
+    "en": "Role in the action",
+    "bn": "ক্রিয়ায় ভূমিকা"
+   },
+   "levels": [
+    "word",
+    "phrase"
+   ],
+   "guide": {
+    "en": "Mark the person or thing, and say what part it plays.",
+    "bn": "ব্যক্তি বা বস্তুটি চিহ্নিত করে তার ভূমিকা লিখুন।"
+   },
+   "values": [
+    {
+     "key": "agent",
+     "name": {
+      "en": "Acts",
+      "bn": "কর্তা"
+     }
+    },
+    {
+     "key": "patient",
+     "name": {
+      "en": "Is acted upon",
+      "bn": "কর্ম"
+     }
+    },
+    {
+     "key": "experiencer",
+     "name": {
+      "en": "Feels or undergoes",
+      "bn": "অনুভবকারী"
+     }
+    },
+    {
+     "key": "instrument",
+     "name": {
+      "en": "Means",
+      "bn": "করণ"
+     }
+    },
+    {
+     "key": "beneficiary",
+     "name": {
+      "en": "Receives",
+      "bn": "গ্রহীতা"
+     }
+    },
+    {
+     "key": "hidden",
+     "name": {
+      "en": "Hidden actor",
+      "bn": "আড়ালে থাকা কর্তা"
+     }
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "key": "acts_on",
+   "name": {
+    "en": "acts on",
+    "bn": "-এর উপর কাজ করে"
+   }
+  },
+  {
+   "key": "causes",
+   "name": {
+    "en": "makes (someone) act",
+    "bn": "-কে দিয়ে করায়"
+   }
+  }
+ ]
+}

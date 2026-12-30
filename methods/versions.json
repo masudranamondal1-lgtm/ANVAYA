@@ -1,0 +1,140 @@
+{
+ "format": "anvaya-method",
+ "id": "versions",
+ "version": "1.0",
+ "name": {
+  "en": "Editions and translations",
+  "bn": "সংস্করণ ও অনুবাদ"
+ },
+ "description": {
+  "en": "What changes between two editions, or between a text and its translation.",
+  "bn": "দুই সংস্করণের মধ্যে, বা মূল ও অনুবাদের মধ্যে কী বদলায়।"
+ },
+ "categories": [
+  {
+   "key": "change",
+   "name": {
+    "en": "Change between editions",
+    "bn": "সংস্করণে বদল"
+   },
+   "levels": [
+    "word",
+    "phrase",
+    "clause",
+    "sentence",
+    "paragraph"
+   ],
+   "guide": {
+    "en": "Mark the later text. Use Compare versions to find the changes.",
+    "bn": "পরের পাঠটি চিহ্নিত করুন। বদল খুঁজতে সংস্করণ মেলান অংশটি ব্যবহার করুন।"
+   },
+   "values": [
+    {
+     "key": "added",
+     "name": {
+      "en": "Added",
+      "bn": "সংযোজন"
+     }
+    },
+    {
+     "key": "removed",
+     "name": {
+      "en": "Removed nearby",
+      "bn": "পাশে বর্জন"
+     }
+    },
+    {
+     "key": "reworded",
+     "name": {
+      "en": "Reworded",
+      "bn": "ভাষা বদল"
+     }
+    },
+    {
+     "key": "moved",
+     "name": {
+      "en": "Moved",
+      "bn": "স্থানান্তর"
+     }
+    },
+    {
+     "key": "spelling",
+     "name": {
+      "en": "Spelling or punctuation",
+      "bn": "বানান বা যতি"
+     }
+    }
+   ]
+  },
+  {
+   "key": "shift",
+   "name": {
+    "en": "Shift in translation",
+    "bn": "অনুবাদে সরণ"
+   },
+   "levels": [
+    "word",
+    "phrase",
+    "clause",
+    "sentence"
+   ],
+   "guide": {
+    "en": "How the translation differs from its source.",
+    "bn": "মূলের থেকে অনুবাদ কোথায় আলাদা।"
+   },
+   "values": [
+    {
+     "key": "literal",
+     "name": {
+      "en": "Kept close",
+      "bn": "মূলানুগ"
+     }
+    },
+    {
+     "key": "domesticated",
+     "name": {
+      "en": "Made familiar",
+      "bn": "দেশীয়করণ"
+     }
+    },
+    {
+     "key": "explained",
+     "name": {
+      "en": "Explained",
+      "bn": "ব্যাখ্যা যোগ"
+     }
+    },
+    {
+     "key": "omitted",
+     "name": {
+      "en": "Left out",
+      "bn": "বাদ"
+     }
+    },
+    {
+     "key": "tone",
+     "name": {
+      "en": "Tone changed",
+      "bn": "সুর বদল"
+     }
+    },
+    {
+     "key": "mistake",
+     "name": {
+      "en": "Mistake",
+      "bn": "ভুল"
+     }
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "key": "corresponds",
+   "name": {
+    "en": "corresponds to",
+    "bn": "-এর সমান্তরাল"
+   }
+  }
+ ]
+}

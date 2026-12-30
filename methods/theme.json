@@ -1,0 +1,119 @@
+{
+ "format": "anvaya-method",
+ "id": "theme",
+ "version": "1.0",
+ "name": {
+  "en": "Theme and motif",
+  "bn": "ভাব ও মোটিফ"
+ },
+ "description": {
+  "en": "Ideas that run through a text, and the images that return.",
+  "bn": "পাঠ জুড়ে চলা ভাব, এবং ফিরে আসা চিত্র।"
+ },
+ "categories": [
+  {
+   "key": "theme",
+   "name": {
+    "en": "Theme",
+    "bn": "ভাব"
+   },
+   "levels": [
+    "sentence",
+    "paragraph",
+    "section",
+    "text"
+   ],
+   "guide": {
+    "en": "An idea, in a few words. Reuse the same words each time.",
+    "bn": "কয়েক শব্দে একটি ভাব। প্রতিবার একই শব্দ রাখুন।"
+   },
+   "free": true
+  },
+  {
+   "key": "motif",
+   "name": {
+    "en": "Motif",
+    "bn": "মোটিফ"
+   },
+   "levels": [
+    "word",
+    "phrase",
+    "sentence"
+   ],
+   "guide": {
+    "en": "An image, object or phrase that returns.",
+    "bn": "যে চিত্র, বস্তু বা শব্দবন্ধ ফিরে ফিরে আসে।"
+   },
+   "free": true
+  },
+  {
+   "key": "treatment",
+   "name": {
+    "en": "Treatment",
+    "bn": "প্রয়োগ"
+   },
+   "levels": [
+    "sentence",
+    "paragraph",
+    "section"
+   ],
+   "guide": {
+    "en": "What the text does with it here.",
+    "bn": "এখানে পাঠ একে নিয়ে কী করে।"
+   },
+   "values": [
+    {
+     "key": "introduced",
+     "name": {
+      "en": "Introduced",
+      "bn": "প্রথম আসা"
+     }
+    },
+    {
+     "key": "developed",
+     "name": {
+      "en": "Developed",
+      "bn": "বিস্তার"
+     }
+    },
+    {
+     "key": "reversed",
+     "name": {
+      "en": "Turned round",
+      "bn": "উল্টে দেওয়া"
+     }
+    },
+    {
+     "key": "questioned",
+     "name": {
+      "en": "Questioned",
+      "bn": "প্রশ্ন তোলা"
+     }
+    },
+    {
+     "key": "closed",
+     "name": {
+      "en": "Closed",
+      "bn": "সমাপ্তি"
+     }
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "key": "develops",
+   "name": {
+    "en": "develops",
+    "bn": "বিস্তার করে"
+   }
+  },
+  {
+   "key": "contrasts",
+   "name": {
+    "en": "contrasts with",
+    "bn": "বিপরীতে দাঁড়ায়"
+   }
+  }
+ ]
+}

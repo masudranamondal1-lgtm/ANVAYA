@@ -1,0 +1,132 @@
+{
+ "format": "anvaya-method",
+ "id": "prosody",
+ "version": "1.0",
+ "name": {
+  "en": "Prosody",
+  "bn": "ছন্দ"
+ },
+ "description": {
+  "en": "Metre, line and rhyme in verse.",
+  "bn": "পদ্যের ছন্দ, চরণ ও মিল।"
+ },
+ "categories": [
+  {
+   "key": "letters",
+   "name": {
+    "en": "Written letters in the line",
+    "bn": "চরণের অক্ষরসংখ্যা"
+   },
+   "levels": [
+    "line"
+   ],
+   "guide": {
+    "en": "Counted: conjuncts count as one, ং ঃ ঁ are not counted. This suits অক্ষরবৃত্ত; count the other metres by ear.",
+    "bn": "গণনা করা: যুক্তাক্ষর এক, ং ঃ ঁ বাদ। অক্ষরবৃত্তের জন্য উপযুক্ত; অন্য ছন্দ কানে শুনে গুনুন।"
+   },
+   "free": true,
+   "suggest": "line_letters"
+  },
+  {
+   "key": "metre",
+   "name": {
+    "en": "Metre",
+    "bn": "ছন্দরীতি"
+   },
+   "levels": [
+    "line",
+    "paragraph",
+    "text"
+   ],
+   "guide": {
+    "en": "The metre of the line or stanza.",
+    "bn": "চরণ বা স্তবকের ছন্দ।"
+   },
+   "values": [
+    {
+     "key": "aksharbritta",
+     "name": {
+      "en": "Aksharbritta (mixed)",
+      "bn": "অক্ষরবৃত্ত"
+     }
+    },
+    {
+     "key": "matrabritta",
+     "name": {
+      "en": "Matrabritta (moric)",
+      "bn": "মাত্রাবৃত্ত"
+     }
+    },
+    {
+     "key": "swarabritta",
+     "name": {
+      "en": "Swarabritta (syllabic)",
+      "bn": "স্বরবৃত্ত"
+     }
+    },
+    {
+     "key": "prose",
+     "name": {
+      "en": "Prose poem",
+      "bn": "গদ্যছন্দ"
+     }
+    },
+    {
+     "key": "free",
+     "name": {
+      "en": "Free verse",
+      "bn": "মুক্তছন্দ"
+     }
+    }
+   ]
+  },
+  {
+   "key": "rhyme",
+   "name": {
+    "en": "Rhyme",
+    "bn": "অন্ত্যমিল"
+   },
+   "levels": [
+    "line"
+   ],
+   "guide": {
+    "en": "Lines ending in the same sound. The rule compares written endings only.",
+    "bn": "একই ধ্বনিতে শেষ হওয়া চরণ। নিয়মটি শুধু লেখা রূপ মেলায়।"
+   },
+   "values": [
+    {
+     "key": "rhymes",
+     "name": {
+      "en": "Rhymes with a nearby line",
+      "bn": "কাছের চরণের সঙ্গে মিল"
+     }
+    }
+   ],
+   "suggest": "rhyme"
+  },
+  {
+   "key": "caesura",
+   "name": {
+    "en": "Pause in the line",
+    "bn": "যতি"
+   },
+   "levels": [
+    "line"
+   ],
+   "guide": {
+    "en": "Where the line pauses, for example 8 + 6.",
+    "bn": "চরণ কোথায় থামে, যেমন ৮ + ৬।"
+   },
+   "free": true
+  }
+ ],
+ "links": [
+  {
+   "key": "rhymes_with",
+   "name": {
+    "en": "rhymes with",
+    "bn": "মেলে"
+   }
+  }
+ ]
+}

@@ -156,7 +156,7 @@ def trash_mention(conn, mention_id) -> None:
 # ---------------------------------------------------------------- merge / undo
 # What else points at an entity and must follow it into a merge: (table, key)
 _ATTACHED = (("entity_geometries", "geometry_id"), ("location_candidates", "candidate_id"),
-             ("reconciliation_candidates", "candidate_id"), ("layer_features", "feature_id"), ("claim_entities", "rowid"))
+             ("reconciliation_candidates", "candidate_id"), ("layer_features", "feature_id"))
 _LOCATION = ("latitude", "longitude", "geometry_type", "location_status", "geometry_json", "coordinate_source")
 
 

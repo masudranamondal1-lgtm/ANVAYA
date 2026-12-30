@@ -1,0 +1,183 @@
+{
+ "format": "anvaya-method",
+ "id": "claims",
+ "version": "1.0",
+ "name": {
+  "en": "Claims in the text",
+  "bn": "পাঠের দাবি"
+ },
+ "description": {
+  "en": "What the text asserts, proposes or tests. Your own claims belong under Claims and Arguments.",
+  "bn": "পাঠ কী দাবি করে, প্রস্তাব করে বা পরীক্ষা করে। আপনার নিজের দাবি থাকবে দাবি ও যুক্তি পাতায়।"
+ },
+ "categories": [
+  {
+   "key": "kind",
+   "name": {
+    "en": "Kind of statement",
+    "bn": "উক্তির ধরন"
+   },
+   "levels": [
+    "clause",
+    "sentence",
+    "paragraph"
+   ],
+   "guide": {
+    "en": "What the writer is doing with the statement.",
+    "bn": "উক্তিটি দিয়ে লেখক কী করছেন।"
+   },
+   "values": [
+    {
+     "key": "claim",
+     "name": {
+      "en": "Claim",
+      "bn": "দাবি"
+     }
+    },
+    {
+     "key": "proposal",
+     "name": {
+      "en": "Proposal",
+      "bn": "প্রস্তাব"
+     }
+    },
+    {
+     "key": "hypothesis",
+     "name": {
+      "en": "Hypothesis",
+      "bn": "অনুমান-প্রকল্প"
+     }
+    },
+    {
+     "key": "thesis",
+     "name": {
+      "en": "Thesis",
+      "bn": "মূল প্রতিপাদ্য"
+     }
+    },
+    {
+     "key": "question",
+     "name": {
+      "en": "Research question",
+      "bn": "গবেষণা-প্রশ্ন"
+     }
+    },
+    {
+     "key": "concession",
+     "name": {
+      "en": "Concession",
+      "bn": "স্বীকৃতি"
+     }
+    }
+   ],
+   "suggest": "claim_markers"
+  },
+  {
+   "key": "support",
+   "name": {
+    "en": "Support given",
+    "bn": "দেওয়া সমর্থন"
+   },
+   "levels": [
+    "clause",
+    "sentence",
+    "paragraph"
+   ],
+   "guide": {
+    "en": "What the text offers for the statement.",
+    "bn": "উক্তির পক্ষে পাঠ কী দেয়।"
+   },
+   "values": [
+    {
+     "key": "evidence",
+     "name": {
+      "en": "Evidence",
+      "bn": "প্রমাণ"
+     }
+    },
+    {
+     "key": "authority",
+     "name": {
+      "en": "Authority",
+      "bn": "কর্তৃপক্ষ"
+     }
+    },
+    {
+     "key": "reasoning",
+     "name": {
+      "en": "Reasoning",
+      "bn": "যুক্তি"
+     }
+    },
+    {
+     "key": "experience",
+     "name": {
+      "en": "Experience",
+      "bn": "অভিজ্ঞতা"
+     }
+    },
+    {
+     "key": "none",
+     "name": {
+      "en": "None",
+      "bn": "কিছুই না"
+     }
+    }
+   ]
+  },
+  {
+   "key": "strength",
+   "name": {
+    "en": "Strength",
+    "bn": "জোর"
+   },
+   "levels": [
+    "clause",
+    "sentence"
+   ],
+   "guide": {
+    "en": "How surely it is said.",
+    "bn": "কতটা নিশ্চিত হয়ে বলা।"
+   },
+   "values": [
+    {
+     "key": "certain",
+     "name": {
+      "en": "Certain",
+      "bn": "নিশ্চিত"
+     }
+    },
+    {
+     "key": "likely",
+     "name": {
+      "en": "Likely",
+      "bn": "সম্ভবত"
+     }
+    },
+    {
+     "key": "tentative",
+     "name": {
+      "en": "Tentative",
+      "bn": "দ্বিধান্বিত"
+     }
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "key": "supports",
+   "name": {
+    "en": "supports",
+    "bn": "সমর্থন করে"
+   }
+  },
+  {
+   "key": "opposes",
+   "name": {
+    "en": "opposes",
+    "bn": "বিরোধিতা করে"
+   }
+  }
+ ]
+}

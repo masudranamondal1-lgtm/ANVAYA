@@ -1,0 +1,158 @@
+{
+ "format": "anvaya-method",
+ "id": "quotation",
+ "version": "1.0",
+ "name": {
+  "en": "Quotation and allusion",
+  "bn": "উদ্ধৃতি ও উল্লেখ"
+ },
+ "description": {
+  "en": "Words and works that a text takes from elsewhere.",
+  "bn": "পাঠ অন্য কোথাও থেকে যে শব্দ বা রচনা নেয়।"
+ },
+ "categories": [
+  {
+   "key": "kind",
+   "name": {
+    "en": "Kind",
+    "bn": "ধরন"
+   },
+   "levels": [
+    "phrase",
+    "clause",
+    "sentence",
+    "paragraph"
+   ],
+   "guide": {
+    "en": "How the other text is present.",
+    "bn": "অন্য পাঠটি কীভাবে উপস্থিত।"
+   },
+   "values": [
+    {
+     "key": "quotation",
+     "name": {
+      "en": "Quotation",
+      "bn": "উদ্ধৃতি"
+     }
+    },
+    {
+     "key": "paraphrase",
+     "name": {
+      "en": "Paraphrase",
+      "bn": "ভাবানুবাদ"
+     }
+    },
+    {
+     "key": "allusion",
+     "name": {
+      "en": "Allusion",
+      "bn": "পরোক্ষ উল্লেখ"
+     }
+    },
+    {
+     "key": "title",
+     "name": {
+      "en": "Title of a work",
+      "bn": "রচনার নাম"
+     }
+    },
+    {
+     "key": "proverb",
+     "name": {
+      "en": "Proverb or saying",
+      "bn": "প্রবাদ"
+     }
+    },
+    {
+     "key": "parody",
+     "name": {
+      "en": "Parody",
+      "bn": "প্যারডি"
+     }
+    }
+   ],
+   "suggest": "quotations"
+  },
+  {
+   "key": "source",
+   "name": {
+    "en": "Source",
+    "bn": "উৎস"
+   },
+   "levels": [
+    "phrase",
+    "clause",
+    "sentence",
+    "paragraph"
+   ],
+   "guide": {
+    "en": "Author and work, as you would cite them.",
+    "bn": "লেখক ও রচনা, যেভাবে তথ্যসূত্রে লিখতেন।"
+   },
+   "free": true
+  },
+  {
+   "key": "stance",
+   "name": {
+    "en": "Attitude",
+    "bn": "মনোভাব"
+   },
+   "levels": [
+    "phrase",
+    "clause",
+    "sentence",
+    "paragraph"
+   ],
+   "guide": {
+    "en": "How the text treats what it takes.",
+    "bn": "যা নেওয়া হয়েছে তার প্রতি পাঠের মনোভাব।"
+   },
+   "values": [
+    {
+     "key": "agrees",
+     "name": {
+      "en": "Agrees",
+      "bn": "সমর্থন"
+     }
+    },
+    {
+     "key": "disputes",
+     "name": {
+      "en": "Disputes",
+      "bn": "বিরোধ"
+     }
+    },
+    {
+     "key": "transforms",
+     "name": {
+      "en": "Transforms",
+      "bn": "রূপান্তর"
+     }
+    },
+    {
+     "key": "neutral",
+     "name": {
+      "en": "Neutral",
+      "bn": "নিরপেক্ষ"
+     }
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "key": "quotes",
+   "name": {
+    "en": "quotes",
+    "bn": "উদ্ধৃত করে"
+   }
+  },
+  {
+   "key": "alludes",
+   "name": {
+    "en": "alludes to",
+    "bn": "ইঙ্গিত করে"
+   }
+  }
+ ]
+}

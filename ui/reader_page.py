@@ -8,7 +8,7 @@ import streamlit as st
 
 from database import db, entity_ops
 from modules.bengali_nlp import variants as name_variants
-from ui import nav, components, reader_view, tokens, corrections_view
+from ui import nav, components, reader_view, tokens, corrections_view, workbench_page
 from modules import spatial, figures, corrections as corrections_lib
 from utils import app_settings, i18n
 
@@ -63,7 +63,9 @@ def _annotate_dialog_body(doc_id: str, sel: dict):
         return
     st.markdown(f"<div class='reader-snippet' lang='bn'>{components_snippet(text, start, end)}</div>", unsafe_allow_html=True)
     st.caption(t("reader.annotate.where", pid=sel["pid"], start=start, end=end))
-    tab_ann, tab_fix, tab_note = st.tabs([t("reader.annotate.title"), i18n.tr("Correct the text"), i18n.tr("Comment")])
+    tab_ann, tab_ana, tab_fix, tab_note = st.tabs([t("reader.annotate.title"), i18n.tr("Analyse"), i18n.tr("Correct the text"), i18n.tr("Comment")])
+    with tab_ana:
+        workbench_page.mark_selection(doc_id, sel["pid"], start, end)
     with tab_fix:
         corrections_view.correct_selection(doc_id, sel["pid"], text, start, end)
     with tab_note:

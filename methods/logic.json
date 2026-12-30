@@ -1,0 +1,166 @@
+{
+ "format": "anvaya-method",
+ "id": "logic",
+ "version": "1.0",
+ "name": {
+  "en": "Logic and argument",
+  "bn": "যুক্তি"
+ },
+ "description": {
+  "en": "Premises, conclusions, objections and gaps.",
+  "bn": "হেতু, সিদ্ধান্ত, আপত্তি ও ফাঁক।"
+ },
+ "categories": [
+  {
+   "key": "role",
+   "name": {
+    "en": "Part in the argument",
+    "bn": "যুক্তিতে ভূমিকা"
+   },
+   "levels": [
+    "clause",
+    "sentence",
+    "paragraph"
+   ],
+   "guide": {
+    "en": "The work the sentence does in the argument.",
+    "bn": "যুক্তিতে বাক্যটির কাজ।"
+   },
+   "values": [
+    {
+     "key": "premise",
+     "name": {
+      "en": "Premise",
+      "bn": "হেতু"
+     }
+    },
+    {
+     "key": "conclusion",
+     "name": {
+      "en": "Conclusion",
+      "bn": "সিদ্ধান্ত"
+     }
+    },
+    {
+     "key": "objection",
+     "name": {
+      "en": "Objection",
+      "bn": "আপত্তি"
+     }
+    },
+    {
+     "key": "reply",
+     "name": {
+      "en": "Reply",
+      "bn": "উত্তর"
+     }
+    },
+    {
+     "key": "assumption",
+     "name": {
+      "en": "Unstated assumption",
+      "bn": "অনুক্ত অনুমান"
+     }
+    },
+    {
+     "key": "definition",
+     "name": {
+      "en": "Definition",
+      "bn": "সংজ্ঞা"
+     }
+    },
+    {
+     "key": "example",
+     "name": {
+      "en": "Example",
+      "bn": "উদাহরণ"
+     }
+    },
+    {
+     "key": "condition",
+     "name": {
+      "en": "Condition",
+      "bn": "শর্ত"
+     }
+    }
+   ],
+   "suggest": "connectives"
+  },
+  {
+   "key": "gap",
+   "name": {
+    "en": "Gap or fault",
+    "bn": "ফাঁক বা ত্রুটি"
+   },
+   "levels": [
+    "clause",
+    "sentence",
+    "paragraph"
+   ],
+   "guide": {
+    "en": "Say what is missing. Judge the argument, not the writer.",
+    "bn": "কী নেই তা লিখুন। বিচার করুন যুক্তির, লেখকের নয়।"
+   },
+   "values": [
+    {
+     "key": "missing_step",
+     "name": {
+      "en": "Missing step",
+      "bn": "মাঝের ধাপ নেই"
+     }
+    },
+    {
+     "key": "circular",
+     "name": {
+      "en": "Circular",
+      "bn": "চক্রাকার"
+     }
+    },
+    {
+     "key": "overgeneral",
+     "name": {
+      "en": "Too general",
+      "bn": "অতিসামান্যীকরণ"
+     }
+    },
+    {
+     "key": "ambiguous",
+     "name": {
+      "en": "Word used in two senses",
+      "bn": "দুই অর্থে শব্দ"
+     }
+    },
+    {
+     "key": "contradiction",
+     "name": {
+      "en": "Contradiction",
+      "bn": "স্ববিরোধ"
+     }
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "key": "supports",
+   "name": {
+    "en": "supports",
+    "bn": "সমর্থন করে"
+   }
+  },
+  {
+   "key": "objects",
+   "name": {
+    "en": "objects to",
+    "bn": "আপত্তি করে"
+   }
+  },
+  {
+   "key": "replies",
+   "name": {
+    "en": "replies to",
+    "bn": "উত্তর দেয়"
+   }
+  }
+ ]
+}

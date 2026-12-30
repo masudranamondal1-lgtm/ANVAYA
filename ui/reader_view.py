@@ -20,7 +20,7 @@ _CSS = """
 .anv-book { max-width: var(--anv-width, 760px); margin: 0 auto; padding: 8px 0 24px; }
 .anv-row { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); column-gap: 1.1rem; margin: 0 0 1.05em; }
 .anv-num { text-align: right; font-family: 'Source Serif 4', serif; font-size: 0.78rem; color: var(--anv-muted); padding-top: 0.45em; user-select: none; -webkit-user-select: none; }
-.anv-p { font-family: 'Noto Serif Bengali', 'Source Serif 4', serif; font-size: var(--anv-size, 1.15rem); line-height: var(--anv-lh, 1.8); color: var(--anv-text); text-align: justify; hyphens: auto; margin: 0; }
+.anv-p { font-family: 'Noto Serif Bengali', 'Source Serif 4', serif; font-size: var(--anv-size, 1.15rem); line-height: var(--anv-lh, 1.8); color: var(--anv-text); text-align: justify; hyphens: auto; margin: 0; white-space: pre-line; }
 .anv-h { font-family: 'Tiro Bangla', 'Source Serif 4', serif; font-weight: 400; font-size: calc(var(--anv-size, 1.15rem) * 1.35); color: var(--anv-text); margin: 1.4em 0 0.7em; }
 mark { background: var(--anv-hl); color: var(--anv-text); box-shadow: inset 0 -2px 0 var(--anv-ochre); padding: 0; border-radius: 2px; position: relative; cursor: help; }
 mark::before { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--cat, var(--anv-ochre)); vertical-align: super; margin-right: 1px; }

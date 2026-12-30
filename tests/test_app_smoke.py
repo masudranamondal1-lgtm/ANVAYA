@@ -11,7 +11,7 @@ from database import db
 from modules import parser
 
 APP = Path(__file__).resolve().parent.parent / "app.py"
-PAGES = ["Dashboard", "Projects", "Documents", "Reader", "Text Analysis",
+PAGES = ["Corpus Search", "Analysis Workbench", "Claims and Arguments", "Dashboard", "Projects", "Documents", "Reader", "Text Analysis",
          "Network Analysis", "Spatial Analysis", "Manual Annotation", "Candidate Review",
          "Entity Catalogue", "Relationships", "Taxonomy", "Lexicon", "Trash and Recovery",
          "Export", "Settings", "Help and About"]

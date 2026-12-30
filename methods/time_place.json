@@ -1,0 +1,205 @@
+{
+ "format": "anvaya-method",
+ "id": "time_place",
+ "version": "1.0",
+ "name": {
+  "en": "Time and place",
+  "bn": "কাল ও স্থান"
+ },
+ "description": {
+  "en": "When and where things happen in the text.",
+  "bn": "পাঠে কখন ও কোথায় ঘটে।"
+ },
+ "categories": [
+  {
+   "key": "time",
+   "name": {
+    "en": "Time",
+    "bn": "কাল"
+   },
+   "levels": [
+    "word",
+    "phrase",
+    "clause"
+   ],
+   "guide": {
+    "en": "The words that place something in time.",
+    "bn": "যে শব্দে সময় বোঝা যায়।"
+   },
+   "values": [
+    {
+     "key": "date",
+     "name": {
+      "en": "Date or year",
+      "bn": "তারিখ বা সাল"
+     }
+    },
+    {
+     "key": "part_of_day",
+     "name": {
+      "en": "Part of the day",
+      "bn": "দিনের ভাগ"
+     }
+    },
+    {
+     "key": "season",
+     "name": {
+      "en": "Season or month",
+      "bn": "ঋতু বা মাস"
+     }
+    },
+    {
+     "key": "relative",
+     "name": {
+      "en": "Before, after or since",
+      "bn": "আগে, পরে বা থেকে"
+     }
+    },
+    {
+     "key": "duration",
+     "name": {
+      "en": "How long",
+      "bn": "কতক্ষণ"
+     }
+    },
+    {
+     "key": "habitual",
+     "name": {
+      "en": "Always or often",
+      "bn": "সদা বা প্রায়ই"
+     }
+    }
+   ],
+   "suggest": "time_words"
+  },
+  {
+   "key": "setting",
+   "name": {
+    "en": "Setting",
+    "bn": "পটভূমি"
+   },
+   "levels": [
+    "sentence",
+    "paragraph",
+    "section"
+   ],
+   "guide": {
+    "en": "The kind of place. The place itself is an entity: mark it in the Reader.",
+    "bn": "স্থানের ধরন। স্থানটি নিজে একটি উপাদান: পাঠ পাতায় চিহ্নিত করুন।"
+   },
+   "values": [
+    {
+     "key": "river",
+     "name": {
+      "en": "River or water",
+      "bn": "নদী বা জল"
+     }
+    },
+    {
+     "key": "village",
+     "name": {
+      "en": "Village",
+      "bn": "গ্রাম"
+     }
+    },
+    {
+     "key": "town",
+     "name": {
+      "en": "Town or city",
+      "bn": "শহর"
+     }
+    },
+    {
+     "key": "house",
+     "name": {
+      "en": "House",
+      "bn": "বাড়ি"
+     }
+    },
+    {
+     "key": "road",
+     "name": {
+      "en": "Road or journey",
+      "bn": "পথ বা যাত্রা"
+     }
+    },
+    {
+     "key": "border",
+     "name": {
+      "en": "Border",
+      "bn": "সীমান্ত"
+     }
+    },
+    {
+     "key": "wild",
+     "name": {
+      "en": "Forest or open land",
+      "bn": "বন বা প্রান্তর"
+     }
+    }
+   ]
+  },
+  {
+   "key": "movement",
+   "name": {
+    "en": "Movement",
+    "bn": "চলাচল"
+   },
+   "levels": [
+    "clause",
+    "sentence",
+    "paragraph"
+   ],
+   "guide": {
+    "en": "Movement between places.",
+    "bn": "এক স্থান থেকে অন্য স্থানে যাওয়া।"
+   },
+   "values": [
+    {
+     "key": "arrival",
+     "name": {
+      "en": "Arrival",
+      "bn": "আসা"
+     }
+    },
+    {
+     "key": "departure",
+     "name": {
+      "en": "Departure",
+      "bn": "যাওয়া"
+     }
+    },
+    {
+     "key": "crossing",
+     "name": {
+      "en": "Crossing",
+      "bn": "পারাপার"
+     }
+    },
+    {
+     "key": "return",
+     "name": {
+      "en": "Return",
+      "bn": "ফেরা"
+     }
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "key": "before",
+   "name": {
+    "en": "is before",
+    "bn": "-এর আগে"
+   }
+  },
+  {
+   "key": "same_time",
+   "name": {
+    "en": "is at the same time as",
+    "bn": "একই সময়ে"
+   }
+  }
+ ]
+}

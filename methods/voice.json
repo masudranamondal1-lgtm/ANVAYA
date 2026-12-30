@@ -1,0 +1,179 @@
+{
+ "format": "anvaya-method",
+ "id": "voice",
+ "version": "1.0",
+ "name": {
+  "en": "Narrative voice",
+  "bn": "আখ্যানের স্বর"
+ },
+ "description": {
+  "en": "Who speaks and who sees.",
+  "bn": "কে বলে আর কে দেখে।"
+ },
+ "categories": [
+  {
+   "key": "speech",
+   "name": {
+    "en": "Speech and thought",
+    "bn": "কথা ও চিন্তা"
+   },
+   "levels": [
+    "clause",
+    "sentence",
+    "paragraph"
+   ],
+   "guide": {
+    "en": "How words or thoughts are given.",
+    "bn": "কথা বা চিন্তা কীভাবে দেওয়া হয়েছে।"
+   },
+   "values": [
+    {
+     "key": "direct",
+     "name": {
+      "en": "Direct speech",
+      "bn": "প্রত্যক্ষ উক্তি"
+     }
+    },
+    {
+     "key": "indirect",
+     "name": {
+      "en": "Indirect speech",
+      "bn": "পরোক্ষ উক্তি"
+     }
+    },
+    {
+     "key": "free_indirect",
+     "name": {
+      "en": "Free indirect",
+      "bn": "মুক্ত পরোক্ষ উক্তি"
+     }
+    },
+    {
+     "key": "inner",
+     "name": {
+      "en": "Inner monologue",
+      "bn": "অন্তর্ভাষণ"
+     }
+    },
+    {
+     "key": "narration",
+     "name": {
+      "en": "Narration",
+      "bn": "বর্ণনা"
+     }
+    }
+   ],
+   "suggest": "speech"
+  },
+  {
+   "key": "speaker",
+   "name": {
+    "en": "Speaker",
+    "bn": "বক্তা"
+   },
+   "levels": [
+    "sentence",
+    "paragraph"
+   ],
+   "guide": {
+    "en": "Who speaks. Use one spelling of the name throughout.",
+    "bn": "কে কথা বলে। নামের একটিই বানান রাখুন।"
+   },
+   "free": true
+  },
+  {
+   "key": "viewpoint",
+   "name": {
+    "en": "Viewpoint",
+    "bn": "দৃষ্টিকোণ"
+   },
+   "levels": [
+    "sentence",
+    "paragraph",
+    "section"
+   ],
+   "guide": {
+    "en": "Through whose eyes is this seen?",
+    "bn": "কার চোখে দেখা?"
+   },
+   "values": [
+    {
+     "key": "outside",
+     "name": {
+      "en": "From outside",
+      "bn": "বাইরে থেকে"
+     }
+    },
+    {
+     "key": "one_character",
+     "name": {
+      "en": "Through one character",
+      "bn": "এক চরিত্রের চোখে"
+     }
+    },
+    {
+     "key": "all_knowing",
+     "name": {
+      "en": "All-knowing",
+      "bn": "সর্বজ্ঞ"
+     }
+    }
+   ]
+  },
+  {
+   "key": "reliability",
+   "name": {
+    "en": "Reliability",
+    "bn": "নির্ভরযোগ্যতা"
+   },
+   "levels": [
+    "sentence",
+    "paragraph",
+    "section"
+   ],
+   "guide": {
+    "en": "Is there reason to doubt the voice?",
+    "bn": "এই স্বরকে সন্দেহ করার কারণ আছে কি?"
+   },
+   "values": [
+    {
+     "key": "trusted",
+     "name": {
+      "en": "Trusted",
+      "bn": "নির্ভরযোগ্য"
+     }
+    },
+    {
+     "key": "doubtful",
+     "name": {
+      "en": "Doubtful",
+      "bn": "সন্দেহজনক"
+     }
+    },
+    {
+     "key": "ironic",
+     "name": {
+      "en": "Ironic",
+      "bn": "ব্যঙ্গাত্মক"
+     }
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "key": "answers",
+   "name": {
+    "en": "answers",
+    "bn": "উত্তর দেয়"
+   }
+  },
+  {
+   "key": "reports",
+   "name": {
+    "en": "reports",
+    "bn": "অন্যের কথা জানায়"
+   }
+  }
+ ]
+}

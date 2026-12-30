@@ -54,8 +54,10 @@ def _inline_plain_text(inline: Any | None) -> str:
         token_type = child.type
         if token_type in ("text", "code_inline"):
             parts.append(child.content)
-        elif token_type in ("softbreak", "hardbreak"):
+        elif token_type == "softbreak":
             parts.append(" ")
+        elif token_type == "hardbreak":
+            parts.append("\n")               # a line the author ended on purpose, as in verse
         elif token_type == "image":
             # markdown-it stores image alt text in token.content.
             if child.content:

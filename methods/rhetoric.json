@@ -1,0 +1,139 @@
+{
+ "format": "anvaya-method",
+ "id": "rhetoric",
+ "version": "1.0",
+ "name": {
+  "en": "Rhetoric",
+  "bn": "বাগ্মিতা"
+ },
+ "description": {
+  "en": "How a text addresses and moves its reader.",
+  "bn": "পাঠ কীভাবে পাঠককে সম্বোধন ও আলোড়িত করে।"
+ },
+ "categories": [
+  {
+   "key": "device",
+   "name": {
+    "en": "Device",
+    "bn": "কৌশল"
+   },
+   "levels": [
+    "phrase",
+    "clause",
+    "sentence"
+   ],
+   "guide": {
+    "en": "The device by which the text works on the reader.",
+    "bn": "যে কৌশলে পাঠ পাঠকের উপর কাজ করে।"
+   },
+   "values": [
+    {
+     "key": "address",
+     "name": {
+      "en": "Address",
+      "bn": "সম্বোধন"
+     }
+    },
+    {
+     "key": "rhetorical_question",
+     "name": {
+      "en": "Rhetorical question",
+      "bn": "আলংকারিক প্রশ্ন"
+     }
+    },
+    {
+     "key": "irony",
+     "name": {
+      "en": "Irony",
+      "bn": "বক্রোক্তি"
+     }
+    },
+    {
+     "key": "litotes",
+     "name": {
+      "en": "Understatement",
+      "bn": "লঘূক্তি"
+     }
+    },
+    {
+     "key": "list",
+     "name": {
+      "en": "List",
+      "bn": "তালিকা"
+     }
+    },
+    {
+     "key": "antithesis",
+     "name": {
+      "en": "Antithesis",
+      "bn": "বিরোধাভাস"
+     }
+    },
+    {
+     "key": "quotation",
+     "name": {
+      "en": "Appeal to a quotation",
+      "bn": "উদ্ধৃতির আশ্রয়"
+     }
+    }
+   ],
+   "suggest": "rhetoric"
+  },
+  {
+   "key": "appeal",
+   "name": {
+    "en": "Appeal",
+    "bn": "আবেদন"
+   },
+   "levels": [
+    "sentence",
+    "paragraph"
+   ],
+   "guide": {
+    "en": "What the reader is moved by.",
+    "bn": "পাঠক কীসে প্রভাবিত হন।"
+   },
+   "values": [
+    {
+     "key": "reason",
+     "name": {
+      "en": "Reason",
+      "bn": "যুক্তি"
+     }
+    },
+    {
+     "key": "feeling",
+     "name": {
+      "en": "Feeling",
+      "bn": "আবেগ"
+     }
+    },
+    {
+     "key": "character",
+     "name": {
+      "en": "The speaker's character",
+      "bn": "বক্তার চরিত্র"
+     }
+    }
+   ]
+  },
+  {
+   "key": "addressee",
+   "name": {
+    "en": "Addressed to",
+    "bn": "যাকে বলা"
+   },
+   "levels": [
+    "sentence",
+    "paragraph",
+    "section"
+   ],
+   "guide": {
+    "en": "Who is spoken to.",
+    "bn": "কাকে বলা হচ্ছে।"
+   },
+   "free": true
+  }
+ ],
+ "links": []
+}

@@ -1,0 +1,142 @@
+{
+ "format": "anvaya-method",
+ "id": "structure",
+ "version": "1.0",
+ "name": {
+  "en": "Structure",
+  "bn": "গঠন"
+ },
+ "description": {
+  "en": "How a text is divided, ordered and echoed.",
+  "bn": "পাঠ কীভাবে ভাগ করা, সাজানো ও প্রতিধ্বনিত।"
+ },
+ "categories": [
+  {
+   "key": "function",
+   "name": {
+    "en": "Function of the part",
+    "bn": "অংশের কাজ"
+   },
+   "levels": [
+    "paragraph",
+    "section"
+   ],
+   "guide": {
+    "en": "What this part does for the whole.",
+    "bn": "সমগ্রের জন্য এই অংশ কী করে।"
+   },
+   "values": [
+    {
+     "key": "introduction",
+     "name": {
+      "en": "Introduction",
+      "bn": "ভূমিকা"
+     }
+    },
+    {
+     "key": "background",
+     "name": {
+      "en": "Background",
+      "bn": "পটভূমি"
+     }
+    },
+    {
+     "key": "development",
+     "name": {
+      "en": "Development",
+      "bn": "বিস্তার"
+     }
+    },
+    {
+     "key": "transition",
+     "name": {
+      "en": "Transition",
+      "bn": "সেতু"
+     }
+    },
+    {
+     "key": "digression",
+     "name": {
+      "en": "Digression",
+      "bn": "প্রসঙ্গান্তর"
+     }
+    },
+    {
+     "key": "conclusion",
+     "name": {
+      "en": "Conclusion",
+      "bn": "উপসংহার"
+     }
+    }
+   ]
+  },
+  {
+   "key": "frame",
+   "name": {
+    "en": "Pattern",
+    "bn": "বিন্যাস"
+   },
+   "levels": [
+    "section",
+    "text"
+   ],
+   "guide": {
+    "en": "The arrangement of the whole.",
+    "bn": "সমগ্রের বিন্যাস।"
+   },
+   "values": [
+    {
+     "key": "linear",
+     "name": {
+      "en": "Linear",
+      "bn": "রৈখিক"
+     }
+    },
+    {
+     "key": "circular",
+     "name": {
+      "en": "Circular",
+      "bn": "বৃত্তাকার"
+     }
+    },
+    {
+     "key": "framed",
+     "name": {
+      "en": "Story within a story",
+      "bn": "গল্পের ভিতর গল্প"
+     }
+    },
+    {
+     "key": "episodic",
+     "name": {
+      "en": "Episodic",
+      "bn": "পর্বভিত্তিক"
+     }
+    },
+    {
+     "key": "fragmentary",
+     "name": {
+      "en": "Fragmentary",
+      "bn": "খণ্ডিত"
+     }
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "key": "echoes",
+   "name": {
+    "en": "echoes",
+    "bn": "প্রতিধ্বনিত করে"
+   }
+  },
+  {
+   "key": "prepares",
+   "name": {
+    "en": "prepares for",
+    "bn": "প্রস্তুত করে"
+   }
+  }
+ ]
+}

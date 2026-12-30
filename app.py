@@ -18,11 +18,12 @@ import streamlit as st
 import pydeck as pdk
 
 from database import db
-from modules import parser, exporter, ai_recognizer, text_analysis, wikidata_lookup
+from modules import doc_import, parser, exporter, ai_recognizer, text_analysis, wikidata_lookup
 from modules.bengali_nlp import span_editor
 from ui import theme, components, decorations, settings_page, help_page, dashboard_page, reader_page, nav, spatial_view, network_view, export_page, text_analysis_page, layers_view, entity_catalogue, relationship_manager, review_queue, lexicon_page, place_data_tab
 from database import entity_ops, repair as data_repair, lexicon as lexicon_store
 from utils import app_settings, i18n, search_form, version as app_version
+from ui import argument_page, search_page, workbench_page
 from ui import bengali_text, tokens, corrections_view, bulk_import_view
 from modules.bengali_nlp import variants as name_variants
 
@@ -71,6 +72,11 @@ def find_all_occurrences(text: str, needle: str) -> list[tuple[int, int]]:
     if not needle:
         return []
     return search_form.find_all(text, needle)
+
+@st.cache_data(show_spinner=False, max_entries=20)
+def read_document(data: bytes, name: str, page_headings: bool) -> tuple[str, list[str], str]:
+    result = doc_import.read(data, name, page_headings=page_headings)
+    return result.markdown, result.notes, result.grade
 
 @st.cache_data(show_spinner=False)
 def cached_stats(text: str) -> dict:
@@ -304,17 +310,20 @@ def page_documents() -> None:
         with db.get_connection() as conn:
             corrections_view.documents_tab([dict(d) for d in db.list_documents(conn, corpus_id)])
     with import_tab:
-        uploaded_files = st.file_uploader(i18n.tr('Upload Markdown or plain-text files'), type=["md", "markdown", "txt"], accept_multiple_files=True, key="document_upload")
+        uploaded_files = st.file_uploader(i18n.tr('Upload Word, PDF, Markdown or plain-text files'), type=["docx", "pdf", "md", "markdown", "txt"], accept_multiple_files=True, key="document_upload")
         if not uploaded_files:
             st.info(i18n.tr('Select one or more files to import.'))
         else:
             batch_language = st.text_input(i18n.tr('Default language for this batch'), placeholder=i18n.tr('e.g. Bengali'), key="document_batch_language")
+            page_headings = False
+            if any(f.name.lower().endswith(".pdf") for f in uploaded_files):
+                page_headings = st.checkbox(i18n.tr('PDF: keep the page numbers, as a heading for each page'), key="document_pdf_pages")
             parsed_items = []
             for uploaded in uploaded_files:
                 try:
-                    source_text = uploaded.getvalue().decode("utf-8-sig")
+                    source_text, notes, grade = read_document(uploaded.getvalue(), uploaded.name, page_headings)
                     passages = parser.parse_markdown(source_text)
-                    parsed_items.append({"file": uploaded, "source_text": source_text, "passages": passages, "error": None})
+                    parsed_items.append({"file": uploaded, "source_text": source_text, "passages": passages, "notes": notes, "grade": grade, "error": None})
                 except Exception as exc:
                     parsed_items.append({"file": uploaded, "source_text": None, "passages": None, "error": str(exc)})
             metadata = {}
@@ -328,6 +337,13 @@ def page_documents() -> None:
                     language = st.text_input(i18n.tr('Document language'), value=batch_language, key=f"import_language_{index}")
                     metadata[index] = {"title": title.strip() or guessed_title, "language": language.strip() or None}
                     st.caption(i18n.tr('{v0} passages detected.', v0=len(item['passages'])))
+                    if item["notes"]:
+                        {"good": st.info, "check": st.warning, "bad": st.error}[item["grade"]]("\n\n".join(item["notes"]))
+                    if item["file"].name.lower().endswith((".docx", ".pdf")):
+                        st.text_area(i18n.tr('Preview: compare it with the original before saving'), "\n\n".join(p["plain_text"] for p in item["passages"][:60])[:6000],
+                                     height=260, disabled=True, key=f"import_preview_{index}")
+                    if item["grade"] == "bad" and not st.checkbox(i18n.tr('Import this file anyway'), key=f"import_anyway_{index}"):
+                        metadata.pop(index)
             if st.button(i18n.tr('Save Documents'), type="primary", key="save_document_batch"):
                 saved = 0
                 for index, item in enumerate(parsed_items):
@@ -382,6 +398,26 @@ def page_text_analysis() -> None:
         st.info(i18n.t("spatial.no_docs"))
         return
     text_analysis_page.render(scoped_docs, cached_stats, cached_frequency, cached_ngrams)
+
+def page_search() -> None:
+    components.page_header("search")
+    scoped_docs, _ = _project_document_scope("search")
+    if not scoped_docs:
+        st.info(i18n.t("spatial.no_docs"))
+        return
+    search_page.render(scoped_docs)
+
+def page_workbench() -> None:
+    components.page_header("workbench")
+    scoped_docs, _ = _project_document_scope("workbench")
+    if not scoped_docs:
+        st.info(i18n.t("spatial.no_docs"))
+        return
+    workbench_page.render(scoped_docs)
+
+def page_arguments() -> None:
+    components.page_header("arguments")
+    argument_page.render()
 
 def page_network_analysis() -> None:
     components.page_header("network")
@@ -1235,6 +1271,9 @@ navigation = st.navigation({
         nav.register("reader", st.Page(page_reader, title=t("nav.reader"), icon=":material/menu_book:")),
     ],
     t("nav.group.analysis"): [
+        nav.register("search", st.Page(page_search, title=t("nav.search"), icon=":material/manage_search:")),
+        nav.register("workbench", st.Page(page_workbench, title=t("nav.workbench"), icon=":material/layers:")),
+        nav.register("arguments", st.Page(page_arguments, title=t("nav.arguments"), icon=":material/schema:")),
         nav.register("text_analysis", st.Page(page_text_analysis, title=t("nav.text_analysis"), icon=":material/analytics:")),
         nav.register("network", st.Page(page_network_analysis, title=t("nav.network"), icon=":material/hub:")),
         nav.register("spatial", st.Page(page_spatial_analysis, title=t("nav.spatial"), icon=":material/map:")),

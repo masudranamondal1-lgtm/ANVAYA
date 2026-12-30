@@ -96,7 +96,7 @@ st.navigation = lambda *a, **k: _Nav()
 exec(compile(open(r"{app}", encoding="utf-8").read(), "app.py", "exec"))
 '''
 
-PAGE_KEYS = ["dashboard", "projects", "documents", "reader", "text_analysis", "network", "spatial",
+PAGE_KEYS = ["search", "workbench", "arguments", "dashboard", "projects", "documents", "reader", "text_analysis", "network", "spatial",
              "manual_annotation", "review", "entities", "relationships", "taxonomy", "lexicon", "trash",
              "export", "settings", "help"]
 

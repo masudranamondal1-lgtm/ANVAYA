@@ -1,0 +1,186 @@
+{
+ "format": "anvaya-method",
+ "id": "plot",
+ "version": "1.0",
+ "name": {
+  "en": "Plot",
+  "bn": "কাহিনিবিন্যাস"
+ },
+ "description": {
+  "en": "Events, their order and the turns of the story.",
+  "bn": "ঘটনা, তার ক্রম ও কাহিনির বাঁক।"
+ },
+ "categories": [
+  {
+   "key": "event",
+   "name": {
+    "en": "Event",
+    "bn": "ঘটনা"
+   },
+   "levels": [
+    "phrase",
+    "clause",
+    "sentence",
+    "paragraph"
+   ],
+   "guide": {
+    "en": "Something happens that changes the state of things. Write what happens.",
+    "bn": "কিছু ঘটে যাতে অবস্থা বদলায়। কী ঘটল লিখুন।"
+   },
+   "free": true
+  },
+  {
+   "key": "turn",
+   "name": {
+    "en": "Place in the plot",
+    "bn": "কাহিনিতে স্থান"
+   },
+   "levels": [
+    "sentence",
+    "paragraph",
+    "section"
+   ],
+   "guide": {
+    "en": "The work this part does in the story.",
+    "bn": "কাহিনিতে এই অংশের কাজ।"
+   },
+   "values": [
+    {
+     "key": "opening",
+     "name": {
+      "en": "Opening",
+      "bn": "সূচনা"
+     }
+    },
+    {
+     "key": "complication",
+     "name": {
+      "en": "Complication",
+      "bn": "জটিলতা"
+     }
+    },
+    {
+     "key": "crisis",
+     "name": {
+      "en": "Crisis",
+      "bn": "সংকট"
+     }
+    },
+    {
+     "key": "climax",
+     "name": {
+      "en": "Climax",
+      "bn": "চূড়ান্ত মুহূর্ত"
+     }
+    },
+    {
+     "key": "resolution",
+     "name": {
+      "en": "Resolution",
+      "bn": "পরিণতি"
+     }
+    }
+   ]
+  },
+  {
+   "key": "order",
+   "name": {
+    "en": "Order of telling",
+    "bn": "বলার ক্রম"
+   },
+   "levels": [
+    "sentence",
+    "paragraph",
+    "section"
+   ],
+   "guide": {
+    "en": "Is this told when it happens, looked back on, or told ahead?",
+    "bn": "ঘটনাটি সময়মতো বলা, পিছনে ফিরে বলা, না আগাম বলা?"
+   },
+   "values": [
+    {
+     "key": "in_order",
+     "name": {
+      "en": "In order",
+      "bn": "যথাক্রমে"
+     }
+    },
+    {
+     "key": "flashback",
+     "name": {
+      "en": "Looking back",
+      "bn": "স্মৃতিচারণ"
+     }
+    },
+    {
+     "key": "foreshadowing",
+     "name": {
+      "en": "Told ahead",
+      "bn": "আগাম ইঙ্গিত"
+     }
+    }
+   ]
+  },
+  {
+   "key": "pace",
+   "name": {
+    "en": "Pace",
+    "bn": "গতি"
+   },
+   "levels": [
+    "paragraph",
+    "section"
+   ],
+   "guide": {
+    "en": "How story time compares with the space it is given.",
+    "bn": "কাহিনির সময়ের তুলনায় কতটা জায়গা দেওয়া হয়েছে।"
+   },
+   "values": [
+    {
+     "key": "scene",
+     "name": {
+      "en": "Scene",
+      "bn": "দৃশ্য"
+     }
+    },
+    {
+     "key": "summary",
+     "name": {
+      "en": "Summary",
+      "bn": "সারসংক্ষেপ"
+     }
+    },
+    {
+     "key": "pause",
+     "name": {
+      "en": "Pause",
+      "bn": "বিরতি"
+     }
+    },
+    {
+     "key": "ellipsis",
+     "name": {
+      "en": "Gap",
+      "bn": "ফাঁক"
+     }
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "key": "causes",
+   "name": {
+    "en": "causes",
+    "bn": "ঘটায়"
+   }
+  },
+  {
+   "key": "before",
+   "name": {
+    "en": "happens before",
+    "bn": "আগে ঘটে"
+   }
+  }
+ ]
+}

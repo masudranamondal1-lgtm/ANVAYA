@@ -193,6 +193,21 @@ def _anchored(conn) -> list[tuple[str, str]]:
     return [(t, k) for t, k in (("mentions", "mention_id"), ("analysis_units", "unit_id")) if db._existing_columns(conn, t)]
 
 
+def _loosen_analysis(conn, passage_id: str, start: int, end: int) -> None:
+    """Rule proposals nobody has decided on describe the text as it was: they are dropped, and the rules can
+    be run again. A unit with nothing of the researcher's on it does not stand in the way of a correction."""
+    if not db._existing_columns(conn, "analysis_units"):
+        return
+    conn.execute("""DELETE FROM analysis_features WHERE decided_at IS NULL AND produced_by<>'you' AND note IS NULL
+                    AND unit_id IN (SELECT unit_id FROM analysis_units WHERE passage_id=?)""", (passage_id,))
+    conn.execute("""UPDATE analysis_units SET deleted_at=? WHERE passage_id=? AND deleted_at IS NULL AND char_start<? AND char_end>?
+                    AND NOT (char_start<=? AND char_end>=?)
+                    AND unit_id NOT IN (SELECT unit_id FROM analysis_features WHERE deleted_at IS NULL)
+                    AND unit_id NOT IN (SELECT unit_id FROM claim_evidence WHERE unit_id IS NOT NULL AND deleted_at IS NULL)
+                    AND unit_id NOT IN (SELECT source_unit_id FROM analysis_links WHERE deleted_at IS NULL UNION SELECT target_unit_id FROM analysis_links WHERE deleted_at IS NULL)""",
+                 (db.utc_now(), passage_id, end, start, start, end))
+
+
 def _remove_marks(conn, passage_id: str, start: int, end: int) -> list[dict]:
     removed = []
     for table, key in _anchored(conn):
@@ -242,6 +257,7 @@ def _replace(conn, passage_id: str, start: int, old: str, new: str, edit_id: int
     text = p["plain_text"]
     if text[start:start + len(old)] != old:
         raise ValueError("The text has changed at this place; this edit cannot be applied or reversed here.")
+    _loosen_analysis(conn, passage_id, start, start + len(old))
     cut = _cutting(conn, passage_id, start, start + len(old))
     if cut:
         raise ValueError("The change cuts across annotation(s): " + ", ".join(cut) + ". Fix those spans first.")

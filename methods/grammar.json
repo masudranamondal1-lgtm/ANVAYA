@@ -1,0 +1,293 @@
+{
+ "format": "anvaya-method",
+ "id": "grammar",
+ "version": "1.0",
+ "name": {
+  "en": "Grammar",
+  "bn": "ব্যাকরণ"
+ },
+ "description": {
+  "en": "How sentences, clauses and phrases are built.",
+  "bn": "বাক্য, খণ্ডবাক্য ও পদগুচ্ছ কীভাবে গড়া।"
+ },
+ "categories": [
+  {
+   "key": "sentence_type",
+   "name": {
+    "en": "Sentence structure",
+    "bn": "বাক্যের গঠন"
+   },
+   "levels": [
+    "sentence"
+   ],
+   "guide": {
+    "en": "One main clause is simple; a dependent clause makes it complex; joined main clauses make it compound.",
+    "bn": "একটি প্রধান খণ্ডবাক্য থাকলে সরল, অধীন খণ্ডবাক্য থাকলে জটিল, একাধিক প্রধান খণ্ডবাক্য যুক্ত হলে যৌগিক।"
+   },
+   "values": [
+    {
+     "key": "simple",
+     "name": {
+      "en": "Simple",
+      "bn": "সরল"
+     }
+    },
+    {
+     "key": "complex",
+     "name": {
+      "en": "Complex",
+      "bn": "জটিল"
+     }
+    },
+    {
+     "key": "compound",
+     "name": {
+      "en": "Compound",
+      "bn": "যৌগিক"
+     }
+    }
+   ],
+   "suggest": "sentence_type"
+  },
+  {
+   "key": "sentence_mood",
+   "name": {
+    "en": "Kind of sentence",
+    "bn": "বাক্যের ধরন"
+   },
+   "levels": [
+    "sentence"
+   ],
+   "guide": {
+    "en": "Statement, question, command or exclamation.",
+    "bn": "বিবৃতি, প্রশ্ন, আদেশ বা বিস্ময়।"
+   },
+   "values": [
+    {
+     "key": "statement",
+     "name": {
+      "en": "Statement",
+      "bn": "বিবৃতি"
+     }
+    },
+    {
+     "key": "question",
+     "name": {
+      "en": "Question",
+      "bn": "প্রশ্ন"
+     }
+    },
+    {
+     "key": "command",
+     "name": {
+      "en": "Command or request",
+      "bn": "আদেশ বা অনুরোধ"
+     }
+    },
+    {
+     "key": "exclamation",
+     "name": {
+      "en": "Exclamation",
+      "bn": "বিস্ময়"
+     }
+    }
+   ],
+   "suggest": "sentence_mood"
+  },
+  {
+   "key": "clause_type",
+   "name": {
+    "en": "Clause",
+    "bn": "খণ্ডবাক্য"
+   },
+   "levels": [
+    "clause"
+   ],
+   "guide": {
+    "en": "The part of the sentence with its own verb, and how it depends on the rest.",
+    "bn": "নিজের ক্রিয়া আছে এমন অংশ, এবং বাকি অংশের সঙ্গে তার নির্ভরতা।"
+   },
+   "values": [
+    {
+     "key": "main",
+     "name": {
+      "en": "Main",
+      "bn": "প্রধান"
+     }
+    },
+    {
+     "key": "relative",
+     "name": {
+      "en": "Relative",
+      "bn": "সম্বন্ধবাচক"
+     }
+    },
+    {
+     "key": "conditional",
+     "name": {
+      "en": "Conditional",
+      "bn": "শর্তবাচক"
+     }
+    },
+    {
+     "key": "temporal",
+     "name": {
+      "en": "Temporal",
+      "bn": "কালবাচক"
+     }
+    },
+    {
+     "key": "causal",
+     "name": {
+      "en": "Causal",
+      "bn": "কারণবাচক"
+     }
+    },
+    {
+     "key": "nominal",
+     "name": {
+      "en": "Noun clause",
+      "bn": "বিশেষ্যস্থানীয়"
+     }
+    },
+    {
+     "key": "non_finite",
+     "name": {
+      "en": "Non-finite",
+      "bn": "অসমাপিকা"
+     }
+    }
+   ],
+   "suggest": "clauses"
+  },
+  {
+   "key": "phrase_type",
+   "name": {
+    "en": "Phrase",
+    "bn": "পদগুচ্ছ"
+   },
+   "levels": [
+    "phrase"
+   ],
+   "guide": {
+    "en": "The kind of phrase, by its head.",
+    "bn": "প্রধান পদ অনুযায়ী পদগুচ্ছের ধরন।"
+   },
+   "values": [
+    {
+     "key": "noun",
+     "name": {
+      "en": "Noun phrase",
+      "bn": "বিশেষ্যগুচ্ছ"
+     }
+    },
+    {
+     "key": "verb",
+     "name": {
+      "en": "Verb phrase",
+      "bn": "ক্রিয়াগুচ্ছ"
+     }
+    },
+    {
+     "key": "adjective",
+     "name": {
+      "en": "Adjective phrase",
+      "bn": "বিশেষণগুচ্ছ"
+     }
+    },
+    {
+     "key": "adverb",
+     "name": {
+      "en": "Adverb phrase",
+      "bn": "ক্রিয়াবিশেষণগুচ্ছ"
+     }
+    },
+    {
+     "key": "postposition",
+     "name": {
+      "en": "Postpositional phrase",
+      "bn": "অনুসর্গগুচ্ছ"
+     }
+    }
+   ]
+  },
+  {
+   "key": "word_order",
+   "name": {
+    "en": "Word order",
+    "bn": "পদক্রম"
+   },
+   "levels": [
+    "sentence",
+    "clause"
+   ],
+   "guide": {
+    "en": "Mark only what departs from subject, object, verb.",
+    "bn": "কর্তা, কর্ম, ক্রিয়া, এই ক্রম থেকে সরে গেলে তবেই চিহ্ন দিন।"
+   },
+   "values": [
+    {
+     "key": "verb_first",
+     "name": {
+      "en": "Verb before its object or subject",
+      "bn": "ক্রিয়া আগে"
+     }
+    },
+    {
+     "key": "object_first",
+     "name": {
+      "en": "Object first",
+      "bn": "কর্ম আগে"
+     }
+    },
+    {
+     "key": "other",
+     "name": {
+      "en": "Other change",
+      "bn": "অন্য বদল"
+     }
+    }
+   ]
+  },
+  {
+   "key": "copula",
+   "name": {
+    "en": "Dropped copula",
+    "bn": "উহ্য ক্রিয়া"
+   },
+   "levels": [
+    "sentence",
+    "clause"
+   ],
+   "guide": {
+    "en": "A sentence with no verb where 'is' is understood.",
+    "bn": "যে বাক্যে ক্রিয়া নেই, অথচ 'হয়' অর্থটি বোঝা যায়।"
+   },
+   "values": [
+    {
+     "key": "dropped",
+     "name": {
+      "en": "Dropped",
+      "bn": "উহ্য"
+     }
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "key": "depends",
+   "name": {
+    "en": "depends on",
+    "bn": "নির্ভর করে"
+   }
+  },
+  {
+   "key": "coordinates",
+   "name": {
+    "en": "is joined with",
+    "bn": "যুক্ত"
+   }
+  }
+ ]
+}

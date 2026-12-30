@@ -1,0 +1,211 @@
+{
+ "format": "anvaya-method",
+ "id": "stylistics",
+ "version": "1.0",
+ "name": {
+  "en": "Stylistics",
+  "bn": "শৈলী"
+ },
+ "description": {
+  "en": "Length, repetition, parallel structure and figures of speech.",
+  "bn": "দৈর্ঘ্য, পুনরাবৃত্তি, সমান্তরাল গঠন ও অলংকার।"
+ },
+ "categories": [
+  {
+   "key": "length",
+   "name": {
+    "en": "Sentence length",
+    "bn": "বাক্যের দৈর্ঘ্য"
+   },
+   "levels": [
+    "sentence"
+   ],
+   "guide": {
+    "en": "Counted. Short is up to 5 words, long is over 25.",
+    "bn": "গণনা করা। ৫ শব্দ পর্যন্ত ছোট, ২৫-এর বেশি হলে দীর্ঘ।"
+   },
+   "values": [
+    {
+     "key": "short",
+     "name": {
+      "en": "Short",
+      "bn": "ছোট"
+     }
+    },
+    {
+     "key": "long",
+     "name": {
+      "en": "Long",
+      "bn": "দীর্ঘ"
+     }
+    }
+   ],
+   "suggest": "sentence_length"
+  },
+  {
+   "key": "repetition",
+   "name": {
+    "en": "Repetition",
+    "bn": "পুনরাবৃত্তি"
+   },
+   "levels": [
+    "phrase",
+    "sentence"
+   ],
+   "guide": {
+    "en": "Repeated words or openings that seem deliberate.",
+    "bn": "ইচ্ছাকৃত বলে মনে হয় এমন শব্দ বা শুরুর পুনরাবৃত্তি।"
+   },
+   "values": [
+    {
+     "key": "doubling",
+     "name": {
+      "en": "Doubled word (ধীরে ধীরে)",
+      "bn": "শব্দদ্বৈত"
+     }
+    },
+    {
+     "key": "anaphora",
+     "name": {
+      "en": "Same opening",
+      "bn": "একই শুরু"
+     }
+    },
+    {
+     "key": "epistrophe",
+     "name": {
+      "en": "Same ending",
+      "bn": "একই শেষ"
+     }
+    },
+    {
+     "key": "refrain",
+     "name": {
+      "en": "Refrain",
+      "bn": "ধুয়া"
+     }
+    }
+   ],
+   "suggest": "repetition"
+  },
+  {
+   "key": "parallelism",
+   "name": {
+    "en": "Parallelism",
+    "bn": "সমান্তরালতা"
+   },
+   "levels": [
+    "phrase",
+    "clause",
+    "sentence"
+   ],
+   "guide": {
+    "en": "Units built alike and set side by side.",
+    "bn": "একই গঠনের অংশ পাশাপাশি বসানো।"
+   },
+   "values": [
+    {
+     "key": "like",
+     "name": {
+      "en": "Alike",
+      "bn": "সমধর্মী"
+     }
+    },
+    {
+     "key": "contrast",
+     "name": {
+      "en": "In contrast",
+      "bn": "বিপরীতধর্মী"
+     }
+    }
+   ]
+  },
+  {
+   "key": "figure",
+   "name": {
+    "en": "Figure of speech",
+    "bn": "অলংকার"
+   },
+   "levels": [
+    "word",
+    "phrase",
+    "clause",
+    "sentence"
+   ],
+   "guide": {
+    "en": "Mark the words that carry the figure.",
+    "bn": "যে শব্দগুলি অলংকার বহন করে সেগুলি চিহ্নিত করুন।"
+   },
+   "values": [
+    {
+     "key": "simile",
+     "name": {
+      "en": "Simile",
+      "bn": "উপমা"
+     }
+    },
+    {
+     "key": "metaphor",
+     "name": {
+      "en": "Metaphor",
+      "bn": "রূপক"
+     }
+    },
+    {
+     "key": "personification",
+     "name": {
+      "en": "Personification",
+      "bn": "সমাসোক্তি"
+     }
+    },
+    {
+     "key": "metonymy",
+     "name": {
+      "en": "Metonymy",
+      "bn": "লক্ষণা"
+     }
+    },
+    {
+     "key": "hyperbole",
+     "name": {
+      "en": "Hyperbole",
+      "bn": "অতিশয়োক্তি"
+     }
+    },
+    {
+     "key": "other",
+     "name": {
+      "en": "Other",
+      "bn": "অন্যান্য"
+     }
+    }
+   ],
+   "suggest": "simile"
+  },
+  {
+   "key": "rhythm",
+   "name": {
+    "en": "Rhythm",
+    "bn": "ছন্দস্পন্দ"
+   },
+   "levels": [
+    "sentence",
+    "paragraph"
+   ],
+   "guide": {
+    "en": "How the sentence moves when read aloud.",
+    "bn": "জোরে পড়লে বাক্যটি কেমন চলে।"
+   },
+   "free": true
+  }
+ ],
+ "links": [
+  {
+   "key": "echoes",
+   "name": {
+    "en": "echoes",
+    "bn": "প্রতিধ্বনিত করে"
+   }
+  }
+ ]
+}

@@ -68,7 +68,7 @@ def tokenize_with_offsets(text: str, *, include_numbers: bool = True) -> list[To
         category = unicodedata.category(char)
         # Combining marks belong to a preceding token; an isolated mark is
         # not treated as a lexical token.
-        valid = category[0] in {'L', 'N'} or (category[0] == 'M' and start is not None)
+        valid = category[0] in {'L', 'N'} or ((category[0] == 'M' or char in '\u200c\u200d') and start is not None)
         if not include_numbers and category.startswith('N'):
             valid = False
         if valid and start is None:
@@ -86,7 +86,8 @@ def tokenize_with_offsets(text: str, *, include_numbers: bool = True) -> list[To
 def _make_token(surface: str, start: int, end: int) -> Token:
     # NFC is used only for the analytical form. Offsets and surface remain
     # tied to the original, unnormalised source string.
-    normalised = unicodedata.normalize('NFC', surface).casefold()
+    # An invisible joiner (র‍্যাব) belongs to the word but is not part of its analytical form.
+    normalised = unicodedata.normalize('NFC', surface.replace('\u200c', '').replace('\u200d', '')).casefold()
     if all(unicodedata.category(c).startswith('N') for c in surface):
         token_type = 'number'
     elif any(_is_bengali_char(c) for c in surface):
