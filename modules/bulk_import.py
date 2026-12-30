@@ -18,6 +18,7 @@ import re
 
 from database import db, entity_ops
 from modules import corrections, locations
+from utils import search_form
 
 COLUMNS = {"entities": ["name", "category", "aliases", "description", "wikidata_id"],
            "relationships": ["source", "type", "target", "description", "confidence"],
@@ -143,15 +144,12 @@ class _Scan:
         passages, taken = self.docs[doc_id]
         out = []
         for pid, text in passages:
-            i = text.find(surface)
-            while i >= 0:
-                e = i + len(surface)
+            for i, e in search_form.find_all(text, surface):
                 busy = any(s0 is not None and s0 < e and i < e0 for s0, e0 in taken.get(pid, []))
                 if corrections.name_at(text, i, e) and not busy:
-                    out.append({"passage_id": pid, "start": i, "end": e, "context": text[max(0, i - 40):i] + "【" + surface + "】" + text[e:e + 40]})
+                    out.append({"passage_id": pid, "start": i, "end": e, "found": text[i:e], "context": text[max(0, i - 40):i] + "【" + text[i:e] + "】" + text[e:e + 40]})
                     if claim:
                         taken.setdefault(pid, []).append((i, e))
-                i = text.find(surface, i + 1)
         return out
 
 
@@ -193,6 +191,9 @@ def plan(conn, profile_id: int, tables: dict[str, list[dict]], doc_ids: list[str
             continue
         if r.get("confidence") and r["confidence"].lower() not in ("low", "medium", "high"):
             out["problems"].append(f"Relationships row {i}: confidence must be low, medium or high")
+            continue
+        if _norm(s) == _norm(o) or (_norm(s) in ents and ents[_norm(s)] == ents.get(_norm(o))):
+            out["problems"].append(f"Relationships row {i}: source and target are the same entity ({s})")
             continue
         dup = False
         if _norm(s) in ents and _norm(o) in ents and _norm(t) in types:

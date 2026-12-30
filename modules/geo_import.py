@@ -16,6 +16,7 @@ import zipfile
 from pathlib import Path
 
 from lxml import etree
+from utils import safe_zip
 
 EXTENSIONS = ("geojson", "json", "csv", "tsv", "kml", "kmz", "gpx", "zip", "gpkg")
 
@@ -246,9 +247,11 @@ def _kmz(data: bytes) -> list[dict]:
             name = next((n for n in z.namelist() if n.lower().endswith(".kml")), None)
             if not name:
                 raise ImportProblem("The KMZ contains no .kml file.")
-            return _kml(z.read(name))
+            return _kml(safe_zip.read(z, name))
     except zipfile.BadZipFile as exc:
         raise ImportProblem("Not a valid KMZ (zip) file.") from exc
+    except ValueError as exc:
+        raise ImportProblem(str(exc)) from exc
 
 
 def _gpx(data: bytes) -> list[dict]:
@@ -291,13 +294,16 @@ def _shapefile_zip(data: bytes) -> list[dict]:
     with tempfile.TemporaryDirectory() as tmp:
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as z:
+                safe_zip.check(z)
                 for name in z.namelist():
                     target = (Path(tmp) / Path(name).name)
                     if name.endswith("/") or not target.name:
                         continue
-                    target.write_bytes(z.read(name))          # flattened: no paths from the archive are used
+                    target.write_bytes(safe_zip.read(z, name))          # flattened: no paths from the archive are used
         except zipfile.BadZipFile as exc:
             raise ImportProblem("Not a valid zip file.") from exc
+        except ValueError as exc:
+            raise ImportProblem(str(exc)) from exc
         shps = sorted(Path(tmp).glob("*.shp"))
         if not shps:
             raise ImportProblem("The zip contains no .shp file.")

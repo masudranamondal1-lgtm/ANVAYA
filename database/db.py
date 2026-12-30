@@ -1,4 +1,4 @@
-"""SQLite persistence for TextEncode v0.6."""
+"""SQLite persistence for ANVAYA."""
 from __future__ import annotations
 import hashlib
 import logging
@@ -9,10 +9,12 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from utils.search_form import search_form
+
 logger = logging.getLogger(__name__)
 
 DB_PATH = Path(__file__).resolve().parent.parent / "textencode.db"
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 class DuplicateDocumentError(Exception):
     def __init__(self, existing_doc_id: str):
@@ -314,21 +316,91 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
             conn.execute(f"UPDATE {table} SET profile_id = ? WHERE profile_id IS NULL OR profile_id NOT IN (SELECT profile_id FROM taxonomy_profiles)", (pid,))
 
 
-def _ensure_search_index(conn: sqlite3.Connection) -> None:
+# Indexes for the lookups the app makes most often. Created after the added columns exist, so the
+# same list serves a new database and one upgraded from any older release.
+_INDEXES = [
+    ("idx_documents_corpus", "documents", "corpus_id"),
+    ("idx_entities_profile", "entities", "profile_id, deleted_at"),
+    ("idx_mentions_entity", "mentions", "entity_id, deleted_at"),
+    ("idx_mentions_passage", "mentions", "passage_id"),
+    ("idx_mentions_doc", "mentions", "doc_id, deleted_at"),
+    ("idx_relationships_source", "relationships", "source_entity_id"),
+    ("idx_relationships_target", "relationships", "target_entity_id"),
+    ("idx_relationships_doc", "relationships", "doc_id"),
+    ("idx_evidence_relationship", "evidence_bundles", "relationship_id"),
+    ("idx_candidates_doc", "entity_candidates", "doc_id, review_status, surface_form"),
+    ("idx_candidates_passage", "entity_candidates", "passage_id"),
+    ("idx_identifiers_entity", "entity_identifiers", "entity_id"),
+    ("idx_audit_record", "audit_log", "record_type, record_id"),
+]
+
+
+def _ensure_indexes(conn: sqlite3.Connection) -> None:
+    for name, table, columns in _INDEXES:
+        conn.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {table}({columns})")
+
+
+def _rebuild_name_unique(conn: sqlite3.Connection) -> None:
+    """Databases from before taxonomy profiles have UNIQUE(name) on categories and relationship types,
+    which stops a second profile from using the same name. SQLite can only change that by rebuilding
+    the table. Foreign keys must be off (init_db sees to it) and are checked afterwards."""
+    for table, key in (("entity_categories", "category_id"), ("relationship_types", "type_id")):
+        unique = []
+        for row in conn.execute(f"PRAGMA index_list({table})").fetchall():
+            if row[2] and row[3] == "u":
+                unique.append([r[2] for r in conn.execute(f"PRAGMA index_info('{row[1]}')").fetchall()])
+        if ["profile_id", "name"] in unique and ["name"] not in unique:
+            continue
+        ddl = next(s for s in _BASE_SCHEMA.splitlines() if f"CREATE TABLE IF NOT EXISTS {table} " in s)
+        conn.execute(ddl.strip().rstrip(";").replace(f"IF NOT EXISTS {table} ", f"{table}_new ", 1))
+        new = [r[1] for r in conn.execute(f"PRAGMA table_info({table}_new)").fetchall()]
+        old = _existing_columns(conn, table)
+        extra = [r for r in conn.execute(f"PRAGMA table_info({table})").fetchall() if r[1] not in new]
+        for r in extra:                                        # a column this version does not know is kept, never dropped
+            conn.execute(f'ALTER TABLE {table}_new ADD COLUMN "{r[1]}" {r[2]}')
+        cols = [c for c in new if c in old] + [r[1] for r in extra]
+        values = [f"COALESCE({c}, 0)" if c == "is_default" else f"COALESCE({c}, 1)" if c == "directed" else f'"{c}"' for c in cols]
+        names = ", ".join(f'"{c}"' for c in cols)
+        conn.execute(f"INSERT INTO {table}_new ({names}) SELECT {', '.join(values)} FROM {table} ORDER BY {key}")
+        conn.execute(f"DROP TABLE {table}")
+        conn.execute(f"ALTER TABLE {table}_new RENAME TO {table}")
+
+
+def _restore_source_offsets(conn: sqlite3.Connection) -> None:
+    """Before schema 9 a text correction also moved passages.char_start/char_end, although these index
+    documents.source_text, which a correction never changes. Take those moves back."""
+    if not _existing_columns(conn, "text_edits"):
+        return
+    for e in conn.execute("""SELECT e.doc_id, e.passage_id, p.sequence, LENGTH(e.new_text) - LENGTH(e.old_text) AS delta
+                             FROM text_edits e JOIN passages p ON p.passage_id = e.passage_id WHERE e.undone_at IS NULL""").fetchall():
+        conn.execute("UPDATE passages SET char_end = char_end - ? WHERE passage_id = ?", (e["delta"], e["passage_id"]))
+        conn.execute("UPDATE passages SET char_start = char_start - ?, char_end = char_end - ? WHERE doc_id = ? AND sequence > ?",
+                     (e["delta"], e["delta"], e["doc_id"], e["sequence"]))
+
+
+def _clear_empty_marks(conn: sqlite3.Connection) -> None:
+    """Marks left with no text when their word was deleted (before schema 9) go to the trash, with a record."""
+    for r in conn.execute("SELECT mention_id FROM mentions WHERE deleted_at IS NULL AND char_start IS NOT NULL AND char_start >= char_end").fetchall():
+        conn.execute("UPDATE mentions SET deleted_at = ? WHERE mention_id = ?", (utc_now(), r[0]))
+        log_audit(conn, "mentions", r[0], "soft_deleted", new_value="its text had been deleted by a correction", origin="migration")
+
+
+def _ensure_search_index(conn: sqlite3.Connection, rebuild: bool = False) -> None:
     """Create the FTS5 index with the Bengali-aware tokenizer and backfill it.
 
     The index is derived data (``passages`` is the source of truth), so an index
     built by an older release with the default tokenizer is simply rebuilt.
     """
     row = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'passage_search'").fetchone()
-    if row is not None and "tokenchars" not in (row[0] or ""):
+    if row is not None and (rebuild or "tokenchars" not in (row[0] or "")):
         conn.execute("DROP TABLE passage_search")
     conn.execute(_FTS_DDL)
     passages = conn.execute("SELECT COUNT(*) FROM passages").fetchone()[0]
     indexed = conn.execute("SELECT COUNT(*) FROM passage_search").fetchone()[0]
     if passages != indexed:
         conn.execute("DELETE FROM passage_search")
-        conn.execute("INSERT INTO passage_search (passage_id, doc_id, plain_text) SELECT passage_id, doc_id, plain_text FROM passages")
+        conn.executemany("INSERT INTO passage_search (passage_id, doc_id, plain_text) VALUES (?, ?, ?)",
+                         ((r[0], r[1], search_form(r[2])) for r in conn.execute("SELECT passage_id, doc_id, plain_text FROM passages").fetchall()))
 
 
 def init_db(db_path: str | Path | None = None) -> Path | None:
@@ -348,11 +420,23 @@ def init_db(db_path: str | Path | None = None) -> Path | None:
             logger.info("Backed up %s to %s before migration (user_version %s -> %s).",
                         path, backup_path, version, SCHEMA_VERSION)
     with get_connection(path) as conn:
+        conn.execute("PRAGMA foreign_keys = OFF")             # needed to rebuild a table; checked before the commit
         conn.execute("BEGIN IMMEDIATE")
+        old_version = conn.execute("PRAGMA user_version").fetchone()[0]
+        already_broken = {tuple(r)[:3] for r in conn.execute("PRAGMA foreign_key_check").fetchall()} if old_version < SCHEMA_VERSION else set()
         _execute_script(conn, _BASE_SCHEMA)
         _apply_added_columns(conn)
         _seed_defaults(conn)
-        _ensure_search_index(conn)
+        if old_version < 9:
+            _rebuild_name_unique(conn)
+            _restore_source_offsets(conn)
+            _clear_empty_marks(conn)
+        _ensure_indexes(conn)
+        _ensure_search_index(conn, rebuild=old_version < 9)
+        if old_version < SCHEMA_VERSION:
+            broken = {tuple(r)[:3] for r in conn.execute("PRAGMA foreign_key_check").fetchall()} - already_broken
+            if broken:
+                raise sqlite3.IntegrityError(f"The upgrade would break links in: {sorted({b[0] for b in broken})}. Nothing was changed.")
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     return backup_path
 
@@ -362,14 +446,22 @@ def log_audit(conn, record_type, record_id, operation, old_value=None, new_value
         (record_type, record_id, operation, old_value, new_value, utc_now(), origin))
 
 def _next_sequential_id(conn, table, column, prefix, width) -> str:
-    row = conn.execute(f"SELECT {column} FROM {table} WHERE {column} LIKE ? ORDER BY {column} DESC LIMIT 1", (f"{prefix}-%",)).fetchone()
-    number = 1 if row is None else int(row[0].split("-")[1]) + 1
-    return f"{prefix}-{number:0{width}d}"
+    """The number after the highest in use. Compared as numbers: as text, DOC-999 sorts after DOC-1000."""
+    top = conn.execute(f"SELECT MAX(CAST(SUBSTR({column}, ?) AS INTEGER)) FROM {table} WHERE {column} LIKE ?",
+                       (len(prefix) + 2, f"{prefix}-%")).fetchone()[0]
+    return f"{prefix}-{(top or 0) + 1:0{width}d}"
+
+def _new_random_id(conn, table, column, prefix) -> str:
+    """A 64-bit random ID, checked against the table. IDs made by older versions (32-bit) stay valid."""
+    while True:
+        new = f"{prefix}-{uuid.uuid4().hex[:16].upper()}"
+        if conn.execute(f"SELECT 1 FROM {table} WHERE {column} = ?", (new,)).fetchone() is None:
+            return new
 
 def next_doc_id(conn): return _next_sequential_id(conn, "documents", "doc_id", "DOC", 3)
 def next_entity_id(conn): return _next_sequential_id(conn, "entities", "entity_id", "ENT", 6)
-def next_mention_id(conn): return f"MEN-{uuid.uuid4().hex[:8].upper()}"
-def next_relationship_id(conn): return f"REL-{uuid.uuid4().hex[:8].upper()}"
+def next_mention_id(conn): return _new_random_id(conn, "mentions", "mention_id", "MEN")
+def next_relationship_id(conn): return _new_random_id(conn, "relationships", "relationship_id", "REL")
 
 def save_document(conn, *, title, original_filename, source_text, passages, language=None, author=None, publication_info=None, corpus_id=None) -> str:
     file_hash = hashlib.sha256(source_text.encode("utf-8")).hexdigest()
@@ -383,7 +475,7 @@ def save_document(conn, *, title, original_filename, source_text, passages, lang
     for seq, p in enumerate(passages, start=1):
         pid = f"{doc_id}-P{seq:03d}"
         rows.append((pid, doc_id, p["passage_type"], seq, p.get("heading_level"), p.get("heading_path") or "", p["text"], p["plain_text"], p["char_start"], p["char_end"], p["content_hash"]))
-        search_rows.append((pid, doc_id, p["plain_text"]))
+        search_rows.append((pid, doc_id, search_form(p["plain_text"])))
     conn.executemany("INSERT INTO passages (passage_id, doc_id, passage_type, sequence, heading_level, heading_path, text, plain_text, char_start, char_end, content_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
     conn.executemany("INSERT INTO passage_search (passage_id, doc_id, plain_text) VALUES (?, ?, ?)", search_rows)
     return doc_id
@@ -452,7 +544,7 @@ def list_documents(conn, corpus_id=None, include_deleted=False):
     params = []
     if not include_deleted: query += " AND deleted_at IS NULL"
     if corpus_id: query += " AND corpus_id = ?"; params.append(corpus_id)
-    query += " ORDER BY doc_id"
+    query += " ORDER BY LENGTH(doc_id), doc_id"
     return conn.execute(query, params).fetchall()
 def update_document_metadata(conn, doc_id, title, author, language, publication_info):
     conn.execute("UPDATE documents SET title = ?, author = ?, language = ?, publication_info = ? WHERE doc_id = ?", (title, author, language, publication_info, doc_id))
@@ -543,7 +635,7 @@ def search_passages_fts(conn, query, doc_id=None):
            "FROM passage_search f JOIN passages p ON f.passage_id = p.passage_id "
            "JOIN documents d ON d.doc_id = p.doc_id "
            "WHERE passage_search MATCH ? AND d.deleted_at IS NULL")
-    params = [_fts_phrase(query.strip())]
+    params = [_fts_phrase(search_form(query.strip()))]
     if doc_id:
         sql += " AND p.doc_id = ?"; params.append(doc_id)
     return conn.execute(sql + " ORDER BY rank", params).fetchall()
@@ -660,6 +752,7 @@ def get_relationships(conn, *, doc_id=None, unscoped_only=False):
     return [r for r in rows if r["source_entity_id"] in active and r["target_entity_id"] in active]
 
 def save_relationship(conn, source_id, target_id, type_id, description, doc_id=None, confidence=None, research_assessment="unassessed"):
+    if source_id == target_id: raise ValueError("A relationship must connect two different entities.")
     rel_id = next_relationship_id(conn)
     if confidence not in {"low", "medium", "high", None}:
         confidence = None
@@ -683,6 +776,24 @@ def restore_relationship(conn, rel_id):
     if cur.rowcount != 1: raise ValueError(f"Deleted relationship not found: {rel_id}")
     log_audit(conn, "relationships", rel_id, "restored")
 def delete_relationship(conn, rel_id): conn.execute("DELETE FROM relationships WHERE relationship_id = ?", (rel_id,))
+
+def permanent_delete_entity(conn, entity_id) -> dict:
+    """Remove an entity that is already in the trash, with everything attached to it. Irreversible:
+    the caller takes a backup first. Map features and texts are kept; only their link is cleared."""
+    row = conn.execute("SELECT * FROM entities WHERE entity_id=? AND deleted_at IS NOT NULL", (entity_id,)).fetchone()
+    if row is None:
+        raise ValueError(f"Entity is not in the trash: {entity_id}")
+    rels = "SELECT relationship_id FROM relationships WHERE source_entity_id=? OR target_entity_id=?"
+    counts = {"mentions": conn.execute("SELECT COUNT(*) FROM mentions WHERE entity_id=?", (entity_id,)).fetchone()[0],
+              "relationships": conn.execute(f"SELECT COUNT(*) FROM ({rels})", (entity_id, entity_id)).fetchone()[0]}
+    conn.execute(f"DELETE FROM evidence_bundles WHERE relationship_id IN ({rels})", (entity_id, entity_id))
+    conn.execute("DELETE FROM relationships WHERE source_entity_id=? OR target_entity_id=?", (entity_id, entity_id))
+    conn.execute("DELETE FROM mentions WHERE entity_id=?", (entity_id,))
+    if _existing_columns(conn, "entity_external_data"):
+        conn.execute("DELETE FROM entity_external_data WHERE entity_id=?", (entity_id,))
+    conn.execute("DELETE FROM entities WHERE entity_id=?", (entity_id,))
+    log_audit(conn, "entities", entity_id, "permanently_deleted", old_value=json.dumps(dict(row), ensure_ascii=False), new_value=str(counts))
+    return counts
 
 def permanent_delete_relationship(conn, rel_id):
     """Remove a relationship that is already in the trash, with its evidence. Irreversible."""

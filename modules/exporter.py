@@ -1,4 +1,4 @@
-"""Export logic for TextEncode (Phase 4/5 aware)."""
+"""Exports: JSON, TEI P5, Gephi, GeoJSON."""
 from __future__ import annotations
 import io
 import json
@@ -124,13 +124,16 @@ def generate_gephi_data(conn, doc_id: str | None = None):
         G.add_node(row["id"], label=row["label"], category=row["category"],
                    mention_count=row["mention_count"])
     for row in edges:
+        # "type" is what GEXF calls an edge's direction; the graph's default is directed
         G.add_edge(row["source"], row["target"], key=row["id"], label=row["type"],
-                   directed=bool(row["directed"]))
+                   directed=bool(row["directed"]), type="directed" if row["directed"] else "undirected")
     buf = io.BytesIO()
     nx.write_gexf(G, buf)
     return (buf.getvalue(),
             pd.DataFrame([dict(r) for r in nodes]).to_csv(index=False).encode("utf-8-sig"),
-            pd.DataFrame([dict(r) for r in edges]).to_csv(index=False).encode("utf-8-sig"))
+            pd.DataFrame([{"Id": r["id"], "Source": r["source"], "Target": r["target"], "Label": r["type"],
+                           "Type": "Directed" if r["directed"] else "Undirected"} for r in edges],
+                         columns=["Id", "Source", "Target", "Label", "Type"]).to_csv(index=False).encode("utf-8-sig"))
 
 
 def generate_qgis_geojson(conn) -> str:
@@ -193,6 +196,11 @@ def _tei(parent, tag, text=None, **attrs):
     for key, value in attrs.items():
         node.set(key, str(value))
     return node
+
+
+def _word(value) -> str:
+    """A value TEI accepts for @type and @name: a single word, so spaces become underscores."""
+    return "_".join(str(value or "").split()) or "other"
 
 
 def _fill_passage(el, text, mentions):
@@ -261,7 +269,7 @@ def generate_tei_xml(conn, doc_id: str) -> str:
     _tei(title_stmt, "title", doc["title"])
     if doc["author"]:
         _tei(title_stmt, "author", doc["author"])
-    _tei(_tei(file_desc, "publicationStmt"), "p", "Unpublished research encoding produced with TextEncode.")
+    _tei(_tei(file_desc, "publicationStmt"), "p", "Unpublished research encoding produced with ANVAYA (অন্বয়).")
     src_desc = _tei(file_desc, "sourceDesc")
     bibl = _tei(src_desc, "bibl")
     _tei(bibl, "title", doc["title"])
@@ -323,8 +331,10 @@ def generate_tei_xml(conn, doc_id: str) -> str:
             elif any(k in n for n in line for k in _PLACE_WORDS):
                 node = _tei(container("listPlace"), "place"); name_tag = "placeName"
             else:
-                node = _tei(container("listObject"), "object", type=cat); name_tag = "objectName"
+                node = _tei(container("listObject"), "object", type=_word(cat)); name_tag = "objectName"
             node.set(f"{{{_XML_NS}}}id", er["entity_id"])
+            if name_tag == "objectName":                         # names and numbers of an object stand in its identifier
+                node = _tei(node, "objectIdentifier")
             _tei(node, name_tag, er["canonical_name"])
             for alt in [a.strip() for a in (er["alt_names"] or "").replace("；", ",").replace(";", ",").split(",") if a.strip()]:
                 _tei(node, name_tag, alt, type="alternative")
@@ -343,14 +353,14 @@ def generate_tei_xml(conn, doc_id: str) -> str:
                     _tei(loc, "geo", f"{lat} {lon}")
             for ident in grouped.get(er["entity_id"], []):
                 idno = _tei(node, "idno", ident["external_uri"] or ident["external_identifier"],
-                            type=ident["namespace"], source=ident["provider_name"])
+                            type=_word(ident["namespace"]))
         if rels:
             rel_list = _tei(stand_off, "listRelation")
             for r in rels:
-                rel = _tei(rel_list, "relation", name=r["type_name"],
+                rel = _tei(rel_list, "relation", name=_word(r["type_name"]),
                            active=f"#{r['source_entity_id']}",
                            passive=f"#{r['target_entity_id']}") if r["directed"] else \
-                      _tei(rel_list, "relation", name=r["type_name"],
+                      _tei(rel_list, "relation", name=_word(r["type_name"]),
                            mutual=f"#{r['source_entity_id']} #{r['target_entity_id']}")
                 rel.set(f"{{{_XML_NS}}}id", r["relationship_id"])
                 if r["description"]:
@@ -359,13 +369,26 @@ def generate_tei_xml(conn, doc_id: str) -> str:
     text_el = _tei(tei, "text")
     body = _tei(text_el, "body")
     skipped = 0
+    # TEI allows a <head> only at the start of a division, so each heading opens a <div> that is
+    # nested by heading level and holds the passages up to the next heading.
+    open_divs: list[tuple[int, etree._Element]] = []
     for p in passages:
-        tag = "head" if p["passage_type"] == "heading" else "p"
-        el = _tei(body, tag, type=p["passage_type"], n=p["sequence"])
+        if p["passage_type"] == "heading":
+            level = p["heading_level"] or 1
+            while open_divs and open_divs[-1][0] >= level:
+                open_divs.pop()
+            div = _tei(open_divs[-1][1] if open_divs else body, "div", type="section", n=level)
+            open_divs.append((level, div))
+            el = _tei(div, "head", n=p["sequence"])
+        else:
+            parent = open_divs[-1][1] if open_divs else body
+            el = _tei(parent, "p", n=p["sequence"])
+            if p["passage_type"] != "paragraph":
+                el.set("rend", p["passage_type"])
         el.set(f"{{{_XML_NS}}}id", p["passage_id"])
         skipped += _fill_passage(el, p["plain_text"], by_passage.get(p["passage_id"], []))
     if skipped:
         _tei(encoding, "p", f"{skipped} overlapping or inconsistent mention(s) could not be encoded inline "
-             "and remain only in the TextEncode database.")
+             "and remain only in the ANVAYA database.")
 
     return etree.tostring(tei, pretty_print=True, xml_declaration=True, encoding="UTF-8").decode("utf-8")

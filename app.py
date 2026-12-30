@@ -1,4 +1,4 @@
-"""TextEncode v0.6 — Research-centred Digital Humanities workstation."""
+"""ANVAYA — Research-centred Digital Humanities workstation."""
 from __future__ import annotations
 import functools
 import html
@@ -22,7 +22,7 @@ from modules import parser, exporter, ai_recognizer, text_analysis, wikidata_loo
 from modules.bengali_nlp import span_editor
 from ui import theme, components, decorations, settings_page, help_page, dashboard_page, reader_page, nav, spatial_view, network_view, export_page, text_analysis_page, layers_view, entity_catalogue, relationship_manager, review_queue, lexicon_page, place_data_tab
 from database import entity_ops, repair as data_repair, lexicon as lexicon_store
-from utils import app_settings, i18n, version as app_version
+from utils import app_settings, i18n, search_form, version as app_version
 from ui import bengali_text, tokens, corrections_view, bulk_import_view
 from modules.bengali_nlp import variants as name_variants
 
@@ -70,15 +70,7 @@ def highlight_mentions(text: str, mentions: list[dict]) -> str:
 def find_all_occurrences(text: str, needle: str) -> list[tuple[int, int]]:
     if not needle:
         return []
-    matches, cursor = [], 0
-    while True:
-        start = text.find(needle, cursor)
-        if start < 0:
-            break
-        end = start + len(needle)
-        matches.append((start, end))
-        cursor = end
-    return matches
+    return search_form.find_all(text, needle)
 
 @st.cache_data(show_spinner=False)
 def cached_stats(text: str) -> dict:
@@ -450,7 +442,7 @@ def page_manual_annotation() -> None:
             st.info(i18n.tr('This document has no passages.'))
             return
         find = st.text_input(i18n.tr('Find passages containing (optional)'), key="manual_find")
-        pool = [p for p in passages if not find.strip() or find.strip() in (p["plain_text"] or "")]
+        pool = [p for p in passages if not find.strip() or search_form.find_all(p["plain_text"] or "", find.strip())]
         if not pool:
             st.info(i18n.tr('No passage contains that text.'))
             return
@@ -490,7 +482,7 @@ def page_manual_annotation() -> None:
                         target = entity_ops.create_entity(conn, profile_id, new_name, components.resolve_category(conn, profile_id, new_cat))
                     if not target:
                         raise ValueError("Choose the entity first.")
-                    db.save_mention(conn, entity_id=target, doc_id=doc_id, passage_id=pid, surface_form=surface.strip(), char_start=start, char_end=end, note=note.strip() or None)
+                    db.save_mention(conn, entity_id=target, doc_id=doc_id, passage_id=pid, surface_form=passage_text[start:end], char_start=start, char_end=end, note=note.strip() or None)
                 st.success(i18n.tr('Mention saved.'))
             except (ValueError, db.OffsetValidationError) as exc:
                 st.error(str(exc))
@@ -1041,11 +1033,14 @@ def page_trash() -> None:
                     safe_rerun()
                 confirm = delete_col.checkbox(i18n.tr('I understand this is irreversible'), key=f"confirm_delete_ent_{entity['entity_id']}")
                 if delete_col.button(i18n.tr('Permanently delete entity'), key=f"permanent_ent_{entity['entity_id']}", disabled=not confirm):
-                    with db.get_connection() as conn:
-                        conn.execute("DELETE FROM evidence_bundles WHERE relationship_id IN (SELECT relationship_id FROM relationships WHERE source_entity_id=? OR target_entity_id=?)", (entity["entity_id"], entity["entity_id"]))
-                        conn.execute("DELETE FROM relationships WHERE source_entity_id=? OR target_entity_id=?", (entity["entity_id"], entity["entity_id"]))
-                        conn.execute("DELETE FROM mentions WHERE entity_id=?", (entity["entity_id"],))
-                        conn.execute("DELETE FROM entities WHERE entity_id=?", (entity["entity_id"],))
+                    try:
+                        backup = db.create_safe_backup()  # irreversible action: always back up first
+                        with db.get_connection() as conn:
+                            db.permanent_delete_entity(conn, entity["entity_id"])
+                        st.session_state["textencode_latest_backup"] = backup
+                    except Exception as exc:
+                        st.error(i18n.tr('Entity was NOT deleted: {exc}', exc=exc))
+                        st.stop()
                     safe_rerun()
     if deleted_rels:
         _t = i18n.t

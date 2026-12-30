@@ -247,7 +247,7 @@ def test_a_version_7_database_gains_the_location_tables_after_a_backup(tmp_path)
     with sqlite3.connect(path) as c:
         names = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         assert {"location_candidates", "entity_geometries"} <= names
-        assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 8
+        assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
 
 
 # ------------------------------------------------------------------ the page

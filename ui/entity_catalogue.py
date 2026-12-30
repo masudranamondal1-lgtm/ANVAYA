@@ -107,6 +107,15 @@ def _bulk_actions(chosen, by_id, category_options) -> None:
             st.rerun()
 
 
+def _identifier_conflicts() -> None:
+    """After a merge an entity can hold two identifiers from one authority; only the researcher can say which is right."""
+    with db.get_connection() as conn:
+        rows = ops.identifier_conflicts(conn)
+    if rows:
+        st.warning(i18n.tr("Two different identifiers from one authority: {names}. Open the entity and remove the wrong one, or undo the merge.",
+                           names="; ".join(f"{r['canonical_name']} ({r['provider_name']}: {r['identifiers']})" for r in rows[:8])))
+
+
 def render_catalogue(profile_id: int, categories, documents, profile_tab_label: str = "") -> None:
     t = i18n.t
     theme_name = st.session_state.get("theme_mode")
@@ -419,6 +428,7 @@ def render_variants(profile_id: int) -> None:
             with db.get_connection() as conn:
                 ops.merge_entities(conn, target, sources)
             st.rerun()
+    _identifier_conflicts()
     st.markdown(f"#### {i18n.t('ent.var.history')}")
     if not history:
         st.caption(i18n.t("ent.var.no_history"))

@@ -5,6 +5,7 @@ suffix first.  The engine uses it automatically only where the stem is then conf
 (by a known entity or a head-noun list); the review page offers the same list to the
 researcher as a manual choice.
 """
+from utils.search_form import mapped, search_form
 
 # (suffix, label, kind) -- kind: "bibhakti" or "pratyay"
 SUFFIXES = [
@@ -29,7 +30,9 @@ SUFFIXES = [
     ("ই", "emphatic", "pratyay"), ("ও", "emphatic 'also'", "pratyay"),
     ("জন", "person classifier", "pratyay"), ("গণ", "plural (tatsama)", "pratyay"),
 ]
-_BY_LENGTH = sorted(SUFFIXES, key=lambda s: -len(s[0]))
+_BY_LENGTH = sorted(((search_form(s), label, kind) for s, label, kind in SUFFIXES), key=lambda s: -len(s[0]))
+
+_AFTER_VOWEL = {search_form(x) for x in ("য়ে", "য়", "য়ের")}
 
 # Labels meaning the word is in an oblique (non-base) case.
 OBLIQUE_LABELS = ("genitive", "locative", "objective")
@@ -37,20 +40,23 @@ OBLIQUE_LABELS = ("genitive", "locative", "objective")
 # Endings that are also the last letter(s) of ordinary names (অঘোর, কুমার, সরকার, বাবুরা ...).
 # They are offered to the researcher as manual choices but are NOT used to decide that a
 # word is "inflected", otherwise names ending in -র would be thrown away.
-AMBIGUOUS_SUFFIXES = {"র", "য়", "ে", "রা", "রে", "ই", "ও", "জন", "গণ", "টি", "টা"}
+AMBIGUOUS_SUFFIXES = {search_form(x) for x in {"র", "য়", "ে", "রা", "রে", "ই", "ও", "জন", "গণ", "টি", "টা"}}
 
 
 def suffix_splits(word: str, min_stem: int = 2) -> list[tuple[str, str, str, str]]:
     """Return [(stem, suffix, label, kind)], longest suffix first, stem >= min_stem code points."""
+    original = word
+    word, starts = mapped(word)            # য় may be stored as one code point or as য + nukta: both give the same splits
     out, seen = [], set()
     for suffix, label, kind in _BY_LENGTH:
         if word.endswith(suffix) and len(word) - len(suffix) >= min_stem and (suffix not in seen):
             stem_last = word[len(word) - len(suffix) - 1]
             # "য়ে"/"য়" after ি/ী is the verb/adverb ending -iye (বাড়িয়ে, নামিয়ে), not a case ending
-            if suffix in ("য়ে", "য়", "য়ের") and stem_last in "িী":
+            if suffix in _AFTER_VOWEL and stem_last in "িী":
                 continue
             seen.add(suffix)
-            out.append((word[: -len(suffix)], suffix, label, kind))
+            cut = len(word) - len(suffix)
+            out.append((original[: starts[cut] if starts else cut], suffix, label, kind))
     return out
 
 

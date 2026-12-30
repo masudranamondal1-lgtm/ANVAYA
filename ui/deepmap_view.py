@@ -380,8 +380,9 @@ def _note_body(props: dict, feature_id: int):
             st.markdown(html.escape(props["body"]).replace("\n", "  \n"))
         image = props.get("image")
         if image:
-            path = Path(db.DB_PATH).resolve().parent / image
-            if path.is_file():
+            folder = (Path(db.DB_PATH).resolve().parent / MEDIA_DIR).resolve()
+            path = (folder.parent / str(image)).resolve()
+            if path.is_relative_to(folder) and path.is_file():        # only images kept beside the database
                 st.image(str(path))
         if props.get("citation"):
             st.caption(t("dm.note.cite", citation=props["citation"]))

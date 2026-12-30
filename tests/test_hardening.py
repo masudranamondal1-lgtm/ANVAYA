@@ -179,13 +179,13 @@ def test_tei_is_well_formed_has_inline_mentions_and_standoff(path):
     assert root.tag == "{%s}TEI" % NS["t"]
     assert [e.tag.split("}")[1] for e in root] == ["teiHeader", "standOff", "text"]
     assert not root.xpath("//t:teiHeader//t:listPerson | //t:teiHeader//t:listPlace", namespaces=NS)
-    head = root.xpath("//t:body/t:head", namespaces=NS)
-    assert len(head) == 1 and head[0].get("type") == "heading"
+    head = root.xpath("//t:body/t:div/t:head", namespaces=NS)          # a <head> is only valid at the start of a division
+    assert len(head) == 1
     rs = {e.get("ref"): e for e in root.xpath("//t:body//t:rs", namespaces=NS)}
     assert set(rs) == {"#" + ids["river"], "#" + ids["jele"]}
     assert rs["#" + ids["jele"]].text == "জেলে"
     assert rs["#" + ids["jele"]].get(XML_ID) == ids["m2"]
-    para = root.xpath("//t:body/t:p", namespaces=NS)[0]
+    para = root.xpath("//t:body/t:div/t:p", namespaces=NS)[0]
     assert "".join(para.itertext()) == "ইছামতী নদী শান্ত ছিল। জেলে মাছ ধরে।"   # text unchanged by encoding
     assert root.xpath("//t:standOff/t:listPlace/t:place/t:placeName", namespaces=NS)[0].text == "ইছামতী"
     assert root.xpath("//t:standOff/t:listPerson/t:person/t:persName", namespaces=NS)[0].text == "জেলে"
@@ -214,7 +214,7 @@ def test_tei_overlapping_mentions_are_reported_not_corrupting(path):
         db.save_mention(c, entity_id=ids["jele"], doc_id=ids["doc"], passage_id=ids["para"], surface_form="ইছামতী নদী", char_start=0, char_end=10)
         xml = exporter.generate_tei_xml(c, ids["doc"])
     root = etree.fromstring(xml.encode("utf-8"))
-    para = root.xpath("//t:body/t:p", namespaces=NS)[0]
+    para = root.xpath("//t:body/t:div/t:p", namespaces=NS)[0]
     assert "".join(para.itertext()).startswith("ইছামতী নদী শান্ত")
     assert any("overlapping" in (p.text or "") for p in root.xpath("//t:encodingDesc/t:p", namespaces=NS))
 

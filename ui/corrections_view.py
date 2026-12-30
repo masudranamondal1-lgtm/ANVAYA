@@ -2,6 +2,8 @@
 with a stated reason, undo and redo, manage categories, and refuse Wikidata suggestions for good."""
 from __future__ import annotations
 
+import html
+
 import pandas as pd
 import streamlit as st
 
@@ -105,7 +107,7 @@ def fix_annotation(doc_id: str, mention_id: str) -> None:
     c1, c2 = st.columns(2)
     s = c1.number_input(tr("Starts at"), 0, len(text) - 1, s0, key=f"fx_s_{mention_id}")
     e = c2.number_input(tr("Ends at"), 1, len(text), e0, key=f"fx_e_{mention_id}")
-    st.markdown(f"<div lang='bn'>…{text[max(0, s - 30):s]}<mark>{text[s:e] if s < e else ''}</mark>{text[e:e + 30]}…</div>",
+    st.markdown(f"<div lang='bn'>…{html.escape(text[max(0, s - 30):s])}<mark>{html.escape(text[s:e]) if s < e else ''}</mark>{html.escape(text[e:e + 30])}…</div>",
                 unsafe_allow_html=True)
     ids = [x["entity_id"] for x in entities]
     by_id = {x["entity_id"]: x for x in entities}

@@ -17,6 +17,7 @@ import zipfile
 from pathlib import Path
 
 import numpy as np
+from utils import safe_zip
 
 MAX_SOURCE_BYTES = 600 * 1024 * 1024        # the decoded raster, all bands
 MAX_DISPLAY = 1600                          # longest side of the display grids
@@ -120,9 +121,11 @@ def _bands_last(arr, page=None) -> np.ndarray:
         return arr[:, :, None]
     if arr.ndim == 3:
         planar = getattr(page, "planarconfig", None)
-        if (planar is not None and int(planar) == 2) or (arr.shape[0] < arr.shape[2] and arr.shape[0] <= 512 and arr.shape[2] > 512):
-            return np.moveaxis(arr, 0, -1)
-        return arr
+        if planar is not None:                                  # the file says how its bands are stored
+            first = int(planar) == 2
+        else:                                                   # otherwise bands are the clearly smallest dimension
+            first = arr.shape[0] < min(arr.shape[1], arr.shape[2])
+        return np.moveaxis(arr, 0, -1) if first else arr
     raise RasterProblem(f"Unsupported raster shape {arr.shape}.")
 
 
@@ -154,6 +157,10 @@ def read_zip(data: bytes) -> dict:
         z = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile as exc:
         raise RasterProblem("Not a valid zip file.") from exc
+    try:
+        safe_zip.check(z)
+    except ValueError as exc:
+        raise RasterProblem(str(exc)) from exc
     names = {Path(n).name.lower(): n for n in z.namelist() if not n.endswith("/")}
     img = next((names[n] for n in names if n.rsplit(".", 1)[-1] in IMAGE_EXT), None)
     if not img:

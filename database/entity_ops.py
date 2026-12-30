@@ -154,6 +154,47 @@ def trash_mention(conn, mention_id) -> None:
 
 
 # ---------------------------------------------------------------- merge / undo
+# What else points at an entity and must follow it into a merge: (table, key)
+_ATTACHED = (("entity_geometries", "geometry_id"), ("location_candidates", "candidate_id"),
+             ("reconciliation_candidates", "candidate_id"), ("layer_features", "feature_id"), ("claim_entities", "rowid"))
+_LOCATION = ("latitude", "longitude", "geometry_type", "location_status", "geometry_json", "coordinate_source")
+
+
+def _move_attached(conn, record, target_id, sid) -> None:
+    """Locations, suggestions and map features follow the entity. The surviving entity keeps its own
+    main location if it has one; otherwise it takes over the other's."""
+    has_primary = conn.execute("SELECT 1 FROM entity_geometries WHERE entity_id = ? AND is_primary = 1", (target_id,)).fetchone()
+    t = conn.execute(f"SELECT {', '.join(_LOCATION)} FROM entities WHERE entity_id = ?", (target_id,)).fetchone()
+    s = conn.execute(f"SELECT {', '.join(_LOCATION)} FROM entities WHERE entity_id = ?", (sid,)).fetchone()
+    located = t["latitude"] is not None or t["geometry_json"]
+    if has_primary or located:
+        record["demoted"] = [r[0] for r in conn.execute("SELECT geometry_id FROM entity_geometries WHERE entity_id = ? AND is_primary = 1", (sid,))]
+        conn.execute("UPDATE entity_geometries SET is_primary = 0 WHERE entity_id = ?", (sid,))
+    elif s["latitude"] is not None or s["geometry_json"]:
+        record["location"] = {"before": dict(t), "after": dict(s)}
+        conn.execute(f"UPDATE entities SET {', '.join(c + ' = ?' for c in _LOCATION)} WHERE entity_id = ?", [s[c] for c in _LOCATION] + [target_id])
+    for table, key in _ATTACHED:
+        if db._existing_columns(conn, table):
+            record["moved"][table] = [r[0] for r in conn.execute(f"SELECT {key} FROM {table} WHERE entity_id = ?", (sid,))]
+            conn.execute(f"UPDATE OR IGNORE {table} SET entity_id = ? WHERE entity_id = ?", (target_id, sid))
+    if db._existing_columns(conn, "entity_external_data"):     # one record per authority: the survivor's own is kept
+        record["external"] = [r[0] for r in conn.execute(
+            "SELECT authority FROM entity_external_data WHERE entity_id = ? AND authority NOT IN (SELECT authority FROM entity_external_data WHERE entity_id = ?)", (sid, target_id))]
+        for a in record["external"]:
+            conn.execute("UPDATE entity_external_data SET entity_id = ? WHERE entity_id = ? AND authority = ?", (target_id, sid, a))
+
+
+def identifier_conflicts(conn, entity_id=None) -> list[dict]:
+    """Entities holding two different accepted identifiers from one authority (often the sign of a wrong
+    merge). Nothing is chosen here: the researcher decides which identifier is right."""
+    return [dict(r) for r in conn.execute("""
+        SELECT e.entity_id, e.canonical_name, a.provider_name, GROUP_CONCAT(i.external_identifier, ', ') AS identifiers
+        FROM entity_identifiers i JOIN external_authorities a ON a.authority_id = i.authority_id
+        JOIN entities e ON e.entity_id = i.entity_id AND e.deleted_at IS NULL
+        WHERE i.match_status = 'accepted' AND (? IS NULL OR e.entity_id = ?)
+        GROUP BY e.entity_id, a.authority_id HAVING COUNT(DISTINCT i.external_identifier) > 1 ORDER BY e.canonical_name""", (entity_id, entity_id))]
+
+
 def merge_entities(conn, target_id, source_ids) -> list[int]:
     """Merge each source entity into target. Returns the audit log ids (one per source, used for undo)."""
     target = conn.execute("SELECT * FROM entities WHERE entity_id = ? AND deleted_at IS NULL", (target_id,)).fetchone()
@@ -169,7 +210,7 @@ def merge_entities(conn, target_id, source_ids) -> list[int]:
         cur_target = conn.execute("SELECT alt_names, description FROM entities WHERE entity_id = ?", (target_id,)).fetchone()
         record = {"target": target_id, "source": sid, "alt_before": cur_target["alt_names"],
                   "desc_before": cur_target["description"], "mentions": [], "dup_mentions": [],
-                  "rel_source": [], "rel_target": [], "self_loops": [], "identifiers": []}
+                  "rel_source": [], "rel_target": [], "self_loops": [], "identifiers": [], "moved": {}, "location": None}
         for m in conn.execute("SELECT * FROM mentions WHERE entity_id = ? AND deleted_at IS NULL", (sid,)).fetchall():
             dup = conn.execute("SELECT 1 FROM mentions WHERE entity_id = ? AND passage_id = ? AND char_start = ? AND char_end = ? AND deleted_at IS NULL",
                                (target_id, m["passage_id"], m["char_start"], m["char_end"])).fetchone()
@@ -197,12 +238,14 @@ def merge_entities(conn, target_id, source_ids) -> list[int]:
                 if not clash:
                     conn.execute("UPDATE entity_identifiers SET entity_id = ? WHERE identifier_id = ?", (target_id, i["identifier_id"]))
                     record["identifiers"].append(i["identifier_id"])
+        _move_attached(conn, record, target_id, sid)
         names = _split_names(cur_target["alt_names"]) + [src["canonical_name"]] + _split_names(src["alt_names"])
         names = [n for n in dict.fromkeys(names) if n != target["canonical_name"]]
         desc = cur_target["description"]
         if src["description"] and src["description"] not in (desc or ""):
             desc = (desc + "\n\n" if desc else "") + src["description"]
-        conn.execute("UPDATE entities SET alt_names = ?, description = ? WHERE entity_id = ?", (", ".join(names) or None, desc, target_id))
+        record["alt_after"], record["desc_after"] = ", ".join(names) or None, desc
+        conn.execute("UPDATE entities SET alt_names = ?, description = ? WHERE entity_id = ?", (record["alt_after"], desc, target_id))
         conn.execute("UPDATE entities SET deleted_at = ? WHERE entity_id = ?", (db.utc_now(), sid))
         db.log_audit(conn, "entities", target_id, "merged", old_value=json.dumps(record, ensure_ascii=False),
                      new_value=f"{sid} merged into {target_id}")
@@ -244,7 +287,25 @@ def undo_merge(conn, log_id) -> None:
         conn.execute("UPDATE relationships SET deleted_at = NULL WHERE relationship_id = ?", (rid,))
     for iid in rec["identifiers"]:
         conn.execute("UPDATE entity_identifiers SET entity_id = ? WHERE identifier_id = ?", (sid, iid))
-    conn.execute("UPDATE entities SET alt_names = ?, description = ? WHERE entity_id = ?", (rec["alt_before"], rec["desc_before"], tid))
+    for table, key in _ATTACHED:
+        for i in rec.get("moved", {}).get(table, []):
+            conn.execute(f"UPDATE {table} SET entity_id = ? WHERE {key} = ? AND entity_id = ?", (sid, i, tid))
+    for i in rec.get("demoted", []):
+        conn.execute("UPDATE entity_geometries SET is_primary = 1 WHERE geometry_id = ? AND entity_id = ?", (i, sid))
+    for a in rec.get("external", []):
+        conn.execute("UPDATE entity_external_data SET entity_id = ? WHERE entity_id = ? AND authority = ?", (sid, tid, a))
+    now = conn.execute(f"SELECT alt_names, description, {', '.join(_LOCATION)} FROM entities WHERE entity_id = ?", (tid,)).fetchone()
+    loc = rec.get("location")
+    if loc and all(now[c] == loc["after"][c] for c in _LOCATION):
+        conn.execute(f"UPDATE entities SET {', '.join(c + ' = ?' for c in _LOCATION)} WHERE entity_id = ?", [loc["before"][c] for c in _LOCATION] + [tid])
+    # names and description: take back only what the merge added, keep what was edited since
+    alt, desc = rec["alt_before"], rec["desc_before"]
+    if "alt_after" in rec and now["alt_names"] != rec["alt_after"]:
+        added = set(_split_names(rec["alt_after"])) - set(_split_names(rec["alt_before"]))
+        alt = ", ".join(n for n in _split_names(now["alt_names"]) if n not in added) or None
+    if "desc_after" in rec and now["description"] != rec["desc_after"]:
+        desc = now["description"]
+    conn.execute("UPDATE entities SET alt_names = ?, description = ? WHERE entity_id = ?", (alt, desc, tid))
     db.log_audit(conn, "merge", str(log_id), "undone", new_value=f"{sid} separated again from {tid}")
 
 
