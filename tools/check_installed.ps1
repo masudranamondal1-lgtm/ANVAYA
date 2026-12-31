@@ -18,6 +18,7 @@ function Photo($name) {
 }
 function Ours { Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.ExecutablePath -like "$dir*" } }
 
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
 $app = Start-Process (Join-Path $dir 'anvaya.exe') -PassThru
 $data = Join-Path $env:LOCALAPPDATA 'io.github.masudranamondal1-lgtm.anvaya\data'
 foreach ($i in 1..60) { Start-Sleep 1; if (Test-Path "$data\textencode.db") { break } }
@@ -28,6 +29,9 @@ Photo 'open'
 Get-Content "$data\*.log"
 if ($app.HasExited) { throw 'The window closed by itself.' }
 if (-not (Ours)) { throw 'The service is not running.' }
+python tools/check_window.py
+if ($LASTEXITCODE) { throw 'Using the window failed.' }
+Photo 'after'
 [void]$app.CloseMainWindow()
 if (-not $app.WaitForExit(15000)) { throw 'The window did not close.' }
 Start-Sleep 2

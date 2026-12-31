@@ -42,7 +42,8 @@ def get_unit(conn, *, doc_id: str, level: str, passage_id: str | None = None, st
             if start is None or end is None or not 0 <= start < end <= len(text) or not text[start:end].strip():
                 raise db.OffsetValidationError("Offsets out of bounds.")
             surface, before, after = text[start:end], text[max(0, start - _CONTEXT):start], text[end:end + _CONTEXT]
-    row = conn.execute("""SELECT unit_id, deleted_at FROM analysis_units WHERE doc_id=? AND level=? AND passage_id IS ? AND char_start IS ? AND char_end IS ?
+    # + keeps SQLite on the index of the passage or unit; it would otherwise read through the whole text each time
+    row = conn.execute("""SELECT unit_id, deleted_at FROM analysis_units WHERE +doc_id=? AND level=? AND passage_id IS ? AND char_start IS ? AND char_end IS ?
                           ORDER BY deleted_at IS NOT NULL LIMIT 1""", (doc_id, level, passage_id, start, end)).fetchone()
     if row:
         if row["deleted_at"]:
@@ -84,7 +85,7 @@ def add_feature(conn, unit_id: str, method: dict, category: str, value: str, *, 
         raise ValueError("Give a value.")
     if by == "you" and not c.get("free") and value not in [v["key"] for v in c["values"]]:
         raise ValueError(f"'{value}' is not one of the values of this category.")
-    old = conn.execute("""SELECT feature_id, decision FROM analysis_features WHERE unit_id=? AND method_id=? AND category=? AND value=? AND deleted_at IS NULL""",
+    old = conn.execute("""SELECT feature_id, decision FROM analysis_features WHERE unit_id=? AND +method_id=? AND +category=? AND +value=? AND deleted_at IS NULL""",
                        (unit_id, method["id"], category, value)).fetchone()
     if old:
         if by == "you":

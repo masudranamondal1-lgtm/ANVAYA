@@ -11,6 +11,9 @@ The first desktop version, for testing. The Streamlit version still works as bef
 - **Bring in an earlier database** (Settings). The file is copied, never changed; what was in the app is backed up first.
 - Your data has its own folder, apart from the program. Installing a new version or uninstalling leaves it alone.
 
+### Fixed
+- Running the rules on a long text is about twenty times faster.
+
 ### How it is built
 - `service/` serves the core to the window on 127.0.0.1 only, behind a key made at each start. `desktop/` holds the interface
   (Svelte) and the window (Tauri). GitHub builds the installer from the branch `anvaya-desktop`.
