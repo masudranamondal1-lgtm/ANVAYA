@@ -1,0 +1,5 @@
+html { height: 100%; color-scheme: light dark; }
+body { margin: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; background: #f4efe4; color: #26332c; font: 15px/1.6 Inter, 'Segoe UI', 'Nirmala UI', sans-serif; text-align: center; }
+h1 { font: 400 1.7rem/1.3 Georgia, 'Nirmala UI', serif; letter-spacing: .12em; margin: .4rem 0 0; } h1 span { letter-spacing: 0; }
+p { margin: 0; max-width: 34rem; opacity: .8; } #why { margin-top: .8rem; font-family: Consolas, monospace; font-size: 13px; overflow-wrap: anywhere; user-select: text; }
+@media (prefers-color-scheme: dark) { body { background: #171c26; color: #e6e2d6; } }

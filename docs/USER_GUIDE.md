@@ -3,6 +3,20 @@
 This guide follows the order of a typical piece of research. The interface can be switched between English and Bengali in
 **Settings → Language**; page names below are the English ones.
 
+## The desktop version
+
+- **Library and import** holds your projects, corpora and texts. Drop files on it, look at the preview, then save.
+- **Reader:** select words. The panel beside the text has four parts: Entity, Analyse, Correct, Comment. Click a mark to
+  change or remove it. **Changes** lists every correction and undoes any of them.
+- **Names to review:** choose Mark, Refuse or Never for as many words as you like, then Apply once.
+- **Workbench** and **Claims** work as described below. In Suggestions, press R for right and W for wrong.
+- Pages that are not rebuilt yet (entities, statistics, networks, maps, taxonomy, word lists, export, trash) open in the
+  same window as they were. The first one takes a few seconds.
+- **Settings** opens your data folder, makes a backup, and brings in the database of an earlier version. Pictures and map
+  images are not in the database: copy the folder `anvaya_media` yourself.
+
+The rest of this guide describes the Streamlit version; the steps are the same.
+
 ## 1. Set up a project
 
 1. **Projects** → create a project, then a corpus inside it. The sidebar shows which project and corpus you are working in.

@@ -2,6 +2,7 @@
 import ast
 import glob
 import json
+import re
 import string
 from pathlib import Path
 
@@ -27,7 +28,37 @@ def _phrases():
                 opts = node.args[1] if len(node.args) > 1 else None
                 if isinstance(opts, (ast.List, ast.Tuple)):
                     out += [e.value for e in opts.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)]
-    return set(out)
+    return set(out) | _desktop_phrases() | _service_errors()
+
+
+def _desktop_phrases():
+    """tr('…') in the desktop interface, and every label in its labels.ts."""
+    src = ROOT / "desktop" / "src"
+    quoted = r"""'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)\""""
+    out = []
+    for f in [*src.rglob("*.svelte"), *src.rglob("*.ts")]:
+        text = f.read_text(encoding="utf-8")
+        for call in re.finditer(r"\btr\(", text):                 # also tr(yes ? 'a' : 'b')
+            depth, i = 1, call.end()
+            while depth and i < len(text) and text[i] != "{" and text[i] != ",":
+                q = re.compile(quoted).match(text, i)
+                if q:
+                    out.append(q[1] if q[1] is not None else q[2])
+                    i = q.end()
+                    continue
+                i = text.index("]", i) if text[i] == "[" else i       # LABELS[key]: the key is not a phrase
+                depth += {"(": 1, ")": -1}.get(text[i], 0)
+                i += 1
+    labels = (src / "lib" / "labels.ts").read_text(encoding="utf-8")
+    out += [a or b for a, b in re.findall(r":\s*(?:" + quoted + ")", labels)]
+    return set(out) - {""}            # tr(x ?? '')
+
+
+def _service_errors():
+    """What the desktop service says when it refuses something."""
+    tree = ast.parse((ROOT / "service" / "calls.py").read_text(encoding="utf-8"))
+    return {n.args[0].value for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "ValueError"
+            and n.args and isinstance(n.args[0], ast.Constant)}
 
 
 def _fields(s):

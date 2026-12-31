@@ -1,0 +1,11 @@
+export type Doc = { label: string;  doc_id: string; corpus_id: number | null; title: string; author: string | null; language: string | null; publication_info: string | null; original_filename: string; passages: number; mentions: number };
+export type Corpus = { corpus_id: number; project_id: number; name: string };
+export type Project = { project_id: number; name: string; description: string | null };
+export type Entity = { id: string; name: string; category: string; mentions: number };
+export type Category = { id: number; name: string };
+export type Names = Record<string, string> | string;
+export type MethodCategory = { key: string; name: Names; levels: string[]; guide?: Names; values?: { key: string; name: Names }[]; free?: boolean; suggest?: string };
+export type Method = { id: string; version: string; name: Names; description?: Names; categories: MethodCategory[]; mine?: boolean };
+export type Hit = { feature_id: number; unit_id: string; doc_id: string; passage_id: string | null; title: string; level: string; method_id: string; category: string; value: string; produced_by: string; decision: string; reason: string | null; note: string | null; left: string; match: string; right: string };
+export type Claim = { claim_id: number; kind: string; statement: string; voice: string; voice_name: string | null; against_if: string | null; note: string | null; decision: string; n_for: number; n_against: number; bare: boolean };
+export type Place = { doc_id: string; level: string; passage_id: string | null; start: number | null; end: number | null };

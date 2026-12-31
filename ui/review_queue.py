@@ -10,7 +10,7 @@ from database import db, entity_ops as ops, lexicon
 from ui import components, bengali_text, tokens, corrections_view
 from utils import i18n
 from modules import wikidata_lookup
-from modules.bengali_nlp import variants
+from modules.bengali_nlp import span_editor, variants
 from modules.bengali_nlp.morphology.suffixes import suffix_splits
 
 DECISIONS = ["Create new entity", "Link to existing entity", "Reject (not an entity)", "Reject and never suggest this word again"]
@@ -20,24 +20,7 @@ def _mark(text, start, end, width=110):
     return bengali_text.snippet_html(text, start, end, width)
 
 
-def _span_options(surface: str) -> dict[str, tuple[int, int]]:
-    """Ways to shorten the suggestion: whole text, without a suffix, one word of a phrase. Values are (rel_start, rel_end)."""
-    opts = {surface: (0, len(surface))}
-    for stem, sfx, label, kind in suffix_splits(surface):
-        opts.setdefault(stem, (0, len(stem)))
-    if surface.endswith("্"):
-        opts.setdefault(surface[:-1], (0, len(surface) - 1))
-    pos = 0
-    words = surface.split(" ")
-    if len(words) > 1:
-        for i, w in enumerate(words):
-            opts.setdefault(w, (pos, pos + len(w)))
-            if i < len(words) - 1:
-                rest = " ".join(words[i + 1:])
-                opts.setdefault(rest, (pos + len(w) + 1, len(surface)))
-            pos += len(w) + 1
-        opts.setdefault(" ".join(words[:-1]), (0, len(" ".join(words[:-1]))))
-    return {k: v for k, v in opts.items() if k.strip()}
+_span_options = span_editor.span_options
 
 
 DECISION_KEYS = {"Create new entity": "create", "Link to existing entity": "link", "Reject (not an entity)": "reject",

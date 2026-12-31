@@ -39,3 +39,6 @@ anvaya_media/
 # Display images of raster layers (re-created from anvaya_media)
 static/anvaya_rasters/
 anvaya_methods/
+
+# Desktop builds
+check/

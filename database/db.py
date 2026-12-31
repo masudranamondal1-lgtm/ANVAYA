@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import json
+import os
 import sqlite3
 import uuid
 from contextlib import contextmanager
@@ -13,7 +14,8 @@ from utils.search_form import search_form
 
 logger = logging.getLogger(__name__)
 
-DB_PATH = Path(__file__).resolve().parent.parent / "textencode.db"
+# The desktop app keeps research data in a folder of its own, given in ANVAYA_HOME; otherwise it is beside app.py.
+DB_PATH = Path(os.environ["ANVAYA_HOME"] if os.environ.get("ANVAYA_HOME") else Path(__file__).resolve().parent.parent) / "textencode.db"
 SCHEMA_VERSION = 9
 
 class DuplicateDocumentError(Exception):

@@ -63,3 +63,23 @@ def edit_span(text: str, start: int, end: int, *, drop_left_words: int = 0, drop
     if new_end <= new_start or not text[new_start:new_end].strip():
         raise ValueError("Nothing is left after editing.")
     return new_start, new_end
+
+
+def span_options(surface: str) -> dict[str, tuple[int, int]]:
+    """Ways to shorten the suggestion: whole text, without a suffix, one word of a phrase. Values are (rel_start, rel_end)."""
+    opts = {surface: (0, len(surface))}
+    for stem, sfx, label, kind in suffix_splits(surface):
+        opts.setdefault(stem, (0, len(stem)))
+    if surface.endswith("্"):
+        opts.setdefault(surface[:-1], (0, len(surface) - 1))
+    pos = 0
+    words = surface.split(" ")
+    if len(words) > 1:
+        for i, w in enumerate(words):
+            opts.setdefault(w, (pos, pos + len(w)))
+            if i < len(words) - 1:
+                rest = " ".join(words[i + 1:])
+                opts.setdefault(rest, (pos + len(w) + 1, len(surface)))
+            pos += len(w) + 1
+        opts.setdefault(" ".join(words[:-1]), (0, len(" ".join(words[:-1]))))
+    return {k: v for k, v in opts.items() if k.strip()}

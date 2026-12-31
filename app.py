@@ -42,7 +42,8 @@ DB_FILE = initialise_database()
 _THEME_NEEDS_RERUN = False
 try:
     _THEME_NEEDS_RERUN = theme.apply_theme(st.session_state.theme_mode)
-    theme.render_brand(st.session_state.theme_mode)
+    if not nav.DESKTOP:
+        theme.render_brand(st.session_state.theme_mode)
 except Exception as exc:
     st.warning(f"Theme could not be applied: {exc}")
 
@@ -1261,7 +1262,7 @@ def _render_sidebar_context(slot) -> None:
     with slot:
         components.sidebar_context(project_name, doc_label)
 
-_CONTEXT_SLOT = st.sidebar.empty()
+_CONTEXT_SLOT = None if nav.DESKTOP else st.sidebar.empty()
 t = i18n.t  # module-level shortcut for the navigation labels below
 navigation = st.navigation({
     t("nav.group.workspace"): [
@@ -1292,11 +1293,18 @@ navigation = st.navigation({
         nav.register("settings", st.Page(settings_page.render_settings, title=t("nav.settings"), icon=":material/settings:")),
         nav.register("help", st.Page(help_page.render_help, title=t("nav.help"), icon=":material/help:")),
     ],
-}, expanded=True)
+}, expanded=True, position="hidden" if nav.DESKTOP else "sidebar")
 if _THEME_NEEDS_RERUN:
     st.switch_page(navigation)  # run again to show the newly chosen theme, on the page that was asked for
-try:
+if nav.DESKTOP:                                   # shown inside the desktop window, which has its own menu and footer
+    if st.query_params.get("entity"):             # a place opened from the desktop Reader
+        st.session_state["sp_selected"] = st.session_state["sp_focus_entity"] = st.query_params.pop("entity")
+        st.session_state["sp_tabs"] = t("spatial.tab.map")
+    st.markdown("<style>[data-testid='stSidebar'],[data-testid='stSidebarCollapsedControl'],header[data-testid='stHeader']{display:none !important}</style>", unsafe_allow_html=True)
     navigation.run()
-finally:
-    _render_sidebar_context(_CONTEXT_SLOT)  # after the page, so it shows the document just opened
-components.footer(app_version.app_version())
+else:
+    try:
+        navigation.run()
+    finally:
+        _render_sidebar_context(_CONTEXT_SLOT)    # after the page, so it shows the document just opened
+    components.footer(app_version.app_version())

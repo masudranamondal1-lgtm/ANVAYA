@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.0.0-beta.1] - 2027-01-01
+
+The first desktop version, for testing. The Streamlit version still works as before: `streamlit run app.py`.
+
+### Added
+- **A Windows program** with its own installer. Python and everything else it needs are inside. No administrator rights are needed.
+- **Rebuilt screens:** Library and import, Reader (mark, analyse, correct and comment beside the text), Search, Names to review,
+  Relationships, Workbench, Claims. The other pages open inside the same window as they were.
+- **Bring in an earlier database** (Settings). The file is copied, never changed; what was in the app is backed up first.
+- Your data has its own folder, apart from the program. Installing a new version or uninstalling leaves it alone.
+
+### How it is built
+- `service/` serves the core to the window on 127.0.0.1 only, behind a key made at each start. `desktop/` holds the interface
+  (Svelte) and the window (Tauri). GitHub builds the installer from the branch `anvaya-desktop`.
+- The environment variable `ANVAYA_HOME` chooses the data folder.
+
 ## [1.5.0] - 2026-12-30
 
 This version contains the planned releases 1.3, 1.4 (without OCR) and 1.5.

@@ -6,9 +6,9 @@
 
 ANVAYA is a local-first, Bengali-first Digital Humanities workstation for reading texts closely and turning what they name —
 people, places, rivers, plants, institutions, practices — into research data you can check, map, connect and publish.
-It runs on your own computer (Python, Streamlit, SQLite). Your texts and annotations never leave it.
+It runs on your own computer, as a Windows program or from the source (Python, SQLite). Your texts and annotations never leave it.
 
-Version 1.5.0 · designed and built by Masud Shaon · formerly *TextEncode*
+Version 2.0.0-beta.1 · designed and built by Masud Shaon · formerly *TextEncode*
 
 ---
 
@@ -25,6 +25,19 @@ Version 1.5.0 · designed and built by Masud Shaon · formerly *TextEncode*
   coordinates or a map rectangle — never passages. See [docs/PRIVACY_AND_NETWORK.md](docs/PRIVACY_AND_NETWORK.md).
 - **Nothing is lost by accident.** Deleting moves things to Trash; permanent deletion asks for confirmation and makes a
   backup first; database upgrades make a verified backup before they start.
+
+## The Windows program (beta)
+
+1. On GitHub open **Actions → Windows installer**, choose the newest run with a green tick, and download
+   **ANVAYA-Windows-installer** at the bottom of the page. You must be signed in to GitHub.
+2. Unzip it and run the file inside. Windows may say it does not know the publisher, because the program is not signed:
+   choose **More info → Run anyway**.
+3. The app starts empty. To bring in your earlier work, open **Settings → Bring in an earlier ANVAYA database** and choose
+   your `textencode.db`. The file is copied and stays as it is.
+
+It needs Windows 10 or 11, 64-bit. To build it yourself: `npm --prefix desktop ci`, `npm --prefix desktop run build`,
+`python tools/bundle_core.py` (needs [uv](https://docs.astral.sh/uv/)), then in `desktop`
+`npx tauri build --config src-tauri/tauri.release.json` (needs [Rust](https://rustup.rs)).
 
 ## What it does
 

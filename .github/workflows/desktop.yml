@@ -1,0 +1,66 @@
+name: Windows installer
+
+on:
+  push:
+    branches: [anvaya-desktop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Build the interface
+        working-directory: desktop
+        run: |
+          npm ci
+          npm run check
+          npm run build
+      - name: Gather Python and ANVAYA's files
+        run: python tools/bundle_core.py
+      - name: Start the gathered program and use it
+        run: python tools/check_bundle.py
+      - name: Build the installer
+        working-directory: desktop
+        run: npx tauri build --config src-tauri/tauri.release.json
+
+      - name: Install it, open it, look at it, close it
+        shell: pwsh
+        run: tools/check_installed.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: check-pictures
+          path: check/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ANVAYA-Windows-installer
+          path: desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          compression-level: 0

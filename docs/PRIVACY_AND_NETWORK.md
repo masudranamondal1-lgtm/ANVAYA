@@ -7,6 +7,10 @@ Every network request below starts only when you press the button that names it 
 is described first. All requests identify themselves as `ANVAYA/1.0` and send no account or tracking information.
 Streamlit's usage statistics are switched off (`gatherUsageStats = false`), and all fonts are stored inside the app.
 
+The Windows program talks to its own service on this computer (127.0.0.1), which refuses any other program without the key
+made at each start. Links to websites open in your browser. If your Windows has no WebView2 (Windows 11 has it), the
+installer downloads it from Microsoft.
+
 ## The one automatic request: map tiles
 
 | When | To | What is sent |
