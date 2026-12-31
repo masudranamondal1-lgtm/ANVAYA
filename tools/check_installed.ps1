@@ -18,7 +18,10 @@ function Photo($name) {
 }
 function Ours { Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.ExecutablePath -like "$dir*" } }
 
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+# Lets check_window.py drive the window. Windows ignores the environment variable for administrators, so use the policy (this machine is thrown away).
+$key = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+New-Item -Path $key -Force | Out-Null
+New-ItemProperty -Path $key -Name 'anvaya.exe' -Value '--remote-debugging-port=9222' -Force | Out-Null
 $app = Start-Process (Join-Path $dir 'anvaya.exe') -PassThru
 $data = Join-Path $env:LOCALAPPDATA 'io.github.masudranamondal1-lgtm.anvaya\data'
 foreach ($i in 1..60) { Start-Sleep 1; if (Test-Path "$data\textencode.db") { break } }
@@ -30,7 +33,10 @@ Get-Content "$data\*.log"
 if ($app.HasExited) { throw 'The window closed by itself.' }
 if (-not (Ours)) { throw 'The service is not running.' }
 python tools/check_window.py
-if ($LASTEXITCODE) { throw 'Using the window failed.' }
+if ($LASTEXITCODE) {
+  Photo 'failed'
+  Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object -First 1 -ExpandProperty CommandLine
+  throw 'Using the window failed.' }
 Photo 'after'
 [void]$app.CloseMainWindow()
 if (-not $app.WaitForExit(15000)) { throw 'The window did not close.' }

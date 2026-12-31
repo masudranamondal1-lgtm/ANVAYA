@@ -1,6 +1,6 @@
 """Use the installed ANVAYA through its own window, as a person would (GitHub's Windows build runs this).
 
-The window must have been started with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222.
+The window must have been started with --remote-debugging-port=9222; check_installed.ps1 does that.
 """
 import json
 import sys
